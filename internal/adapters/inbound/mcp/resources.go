@@ -24,7 +24,7 @@ func (d Deps) registerResources(server *mcp.Server) {
 	server.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: policyTemplate,
 		Name:        "replenishment policy",
-		Description: "The declared min/max replenishment policy of one site and SKU: min_qty, max_qty, multiple (replenish in multiples of this), version and declared_at. The bounds every below-min detection and raised request of that pick face is judged against.",
+		Description: "The declared replenishment policy of one site and SKU: kind (MIN_MAX with min_qty, max_qty and multiple, or DEMAND_COVER with target_days_of_cover and demand_window_days, ADR 0015), version and declared_at. The rule every detection and raised request of that pick face is judged against.",
 		MIMEType:    mimeTypeJSON,
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		siteID, sku, err := parsePolicyURI(req.Params.URI)

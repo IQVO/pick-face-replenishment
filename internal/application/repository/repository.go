@@ -112,6 +112,39 @@ type Place struct {
 	Decommissioned bool
 }
 
+// The demand states of order-management's SiteSkuDemandChanged, mirrored
+// exactly (its ADR 0035). Anything else is a contract break.
+const (
+	DemandActive  = "ACTIVE"
+	DemandRemoved = "REMOVED"
+)
+
+// DemandChange is one applied demand fact of the local demand copy (ADR 0015):
+// the demand of one source order line at a site, ACTIVE or REMOVED, with the
+// CloudEvents id and time of the fact that last set it. A REMOVED fact carries
+// the units it takes away (order-management repeats the line's quantity).
+type DemandChange struct {
+	SiteCode          string
+	SKU               string
+	SourceOrderID     string
+	LineNo            int64
+	DemandedUnits     int64
+	State             string
+	DueAt             time.Time
+	AssignmentVersion string
+	EventID           string
+	EventTime         time.Time
+}
+
+// Delta is the signed unit change the fact writes to the demand history:
+// +DemandedUnits for ACTIVE, -DemandedUnits for REMOVED.
+func (c DemandChange) Delta() int64 {
+	if c.State == DemandRemoved {
+		return -c.DemandedUnits
+	}
+	return c.DemandedUnits
+}
+
 // IsStorage reports whether the place is a Storage location (an empty role
 // counts as Storage).
 func (p Place) IsStorage() bool { return p.Role == "" || p.Role == RoleStorage }

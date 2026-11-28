@@ -17,18 +17,27 @@ import (
 // Source "" or DECLARED keeps today's behaviour. PACK_DERIVED takes the
 // Multiple from the SKU's active CASE level in the local pack-level view, so
 // Multiple must then be 0 (ADR 0009).
+//
+// Kind "" or MIN_MAX declares the explicit bounds rule; DEMAND_COVER declares
+// the demand-cover rule of ADR 0015 with TargetDaysOfCover and
+// DemandWindowDays (each 0 takes its ADR 0015 default) and no bounds or
+// multiple.
 type DeclarePolicyInput struct {
-	SiteID   string
-	SKU      string
-	MinQty   int64
-	MaxQty   int64
-	Multiple int64
-	Source   policy.Source
-	IfMatch  *int64
+	SiteID            string
+	SKU               string
+	MinQty            int64
+	MaxQty            int64
+	Multiple          int64
+	Source            policy.Source
+	Kind              policy.Kind
+	TargetDaysOfCover int64
+	DemandWindowDays  int64
+	IfMatch           *int64
 }
 
-// DeclarePolicy declares or changes the MIN_MAX policy of a site and SKU and
-// enqueues the analytics-only ReplenishmentPolicyDeclared fact.
+// DeclarePolicy declares or changes the policy of a site and SKU — the MIN_MAX
+// rule, or the DEMAND_COVER rule of ADR 0015 — and enqueues the analytics-only
+// ReplenishmentPolicyDeclared fact.
 type DeclarePolicy struct {
 	Policies ports.PolicyRepo
 	Events   ports.EventSink
@@ -74,6 +83,9 @@ func (uc *DeclarePolicy) declare(ctx context.Context, in DeclarePolicyInput) (re
 
 // next builds the policy to store and the version the save is guarded by.
 func (uc *DeclarePolicy) next(ctx context.Context, in DeclarePolicyInput) (policy.Policy, int64, error) {
+	if in.Kind == policy.KindDemandCover {
+		return uc.nextDemandCover(ctx, in)
+	}
 	derived, multiple, err := uc.multiple(ctx, in)
 	if err != nil {
 		return policy.Policy{}, 0, err
@@ -101,6 +113,34 @@ func (uc *DeclarePolicy) next(ctx context.Context, in DeclarePolicyInput) (polic
 		return p, cur.Policy.Version, err
 	}
 	p, err := cur.Policy.WithBounds(in.MinQty, in.MaxQty, multiple)
+	return p, cur.Policy.Version, err
+}
+
+// nextDemandCover builds the DEMAND_COVER policy to store (ADR 0015): a
+// redeclaration replaces the rule wholesale, whatever kind the current policy
+// is. A PACK_DERIVED source is refused: a cover policy's quantity is eaches.
+func (uc *DeclarePolicy) nextDemandCover(ctx context.Context, in DeclarePolicyInput) (policy.Policy, int64, error) {
+	if in.Source != "" && in.Source != policy.SourceDeclared {
+		return policy.Policy{}, 0, policy.ErrInvalidSource
+	}
+	if in.Multiple != 0 || in.MinQty != 0 || in.MaxQty != 0 {
+		return policy.Policy{}, 0, policy.ErrCoverHasBounds
+	}
+	if in.IfMatch == nil {
+		p, err := policy.NewDemandCover(in.SiteID, in.SKU, in.TargetDaysOfCover, in.DemandWindowDays)
+		return p, 0, err
+	}
+	cur, err := uc.Policies.Get(ctx, in.SiteID, in.SKU)
+	if errors.Is(err, repository.ErrPolicyNotFound) {
+		return policy.Policy{}, 0, repository.ErrConcurrentModification
+	}
+	if err != nil {
+		return policy.Policy{}, 0, err
+	}
+	if cur.Policy.Version != *in.IfMatch {
+		return policy.Policy{}, 0, repository.ErrConcurrentModification
+	}
+	p, err := cur.Policy.WithCover(in.TargetDaysOfCover, in.DemandWindowDays)
 	return p, cur.Policy.Version, err
 }
 

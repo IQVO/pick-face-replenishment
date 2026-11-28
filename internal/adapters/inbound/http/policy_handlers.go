@@ -55,24 +55,57 @@ func (s *Server) handleDeclarePolicy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toPolicy(rec))
 }
 
-// declareInput decodes and checks the PUT body: minQty and maxQty are
-// required, multiple is optional but at least 1 when sent.
+// declareInput decodes and checks the PUT body. A MIN_MAX body (the default
+// kind) requires minQty and maxQty, multiple optional but at least 1 when
+// sent. A DEMAND_COVER body (ADR 0015) carries no bounds or multiple: its
+// cover parameters are optional (defaults 3 and 7 days) and must be at least 1
+// when sent.
 func declareInput(r *http.Request, site, sku string) (usecases.DeclarePolicyInput, error) {
 	var body declarePolicyBody
 	if err := decodeJSON(r, &body); err != nil {
 		return usecases.DeclarePolicyInput{}, err
 	}
-	if body.MinQty == nil || body.MaxQty == nil {
-		return usecases.DeclarePolicyInput{}, policy.ErrInvalidBounds
-	}
-	in := usecases.DeclarePolicyInput{SiteID: site, SKU: sku, MinQty: *body.MinQty, MaxQty: *body.MaxQty, Source: policy.Source(body.Source)}
-	if body.Multiple == nil {
+	in := usecases.DeclarePolicyInput{SiteID: site, SKU: sku, Source: policy.Source(body.Source)}
+	if body.Kind == "" || body.Kind == string(policy.KindMinMax) {
+		if body.MinQty == nil || body.MaxQty == nil {
+			return usecases.DeclarePolicyInput{}, policy.ErrInvalidBounds
+		}
+		in.MinQty, in.MaxQty = *body.MinQty, *body.MaxQty
+		if body.Multiple == nil {
+			return in, nil
+		}
+		if *body.Multiple < 1 {
+			return usecases.DeclarePolicyInput{}, policy.ErrInvalidMultiple
+		}
+		in.Multiple = *body.Multiple
 		return in, nil
 	}
-	if *body.Multiple < 1 {
-		return usecases.DeclarePolicyInput{}, policy.ErrInvalidMultiple
+	if body.Kind != string(policy.KindDemandCover) {
+		return usecases.DeclarePolicyInput{}, policy.ErrInvalidKind
 	}
-	in.Multiple = *body.Multiple
+	return coverInput(in, body)
+}
+
+// coverInput fills a DEMAND_COVER declaration from the body: no bounds or
+// multiple, cover parameters optional (each 0 takes its ADR 0015 default)
+// but at least 1 when sent.
+func coverInput(in usecases.DeclarePolicyInput, body declarePolicyBody) (usecases.DeclarePolicyInput, error) {
+	in.Kind = policy.KindDemandCover
+	if body.MinQty != nil || body.MaxQty != nil || body.Multiple != nil {
+		return usecases.DeclarePolicyInput{}, policy.ErrCoverHasBounds
+	}
+	if body.TargetDaysOfCover != nil && *body.TargetDaysOfCover < 1 {
+		return usecases.DeclarePolicyInput{}, policy.ErrInvalidCoverParams
+	}
+	if body.DemandWindowDays != nil && *body.DemandWindowDays < 1 {
+		return usecases.DeclarePolicyInput{}, policy.ErrInvalidCoverParams
+	}
+	if body.TargetDaysOfCover != nil {
+		in.TargetDaysOfCover = *body.TargetDaysOfCover
+	}
+	if body.DemandWindowDays != nil {
+		in.DemandWindowDays = *body.DemandWindowDays
+	}
 	return in, nil
 }
 

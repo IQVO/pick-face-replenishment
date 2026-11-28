@@ -38,13 +38,14 @@ type consumerEnv struct {
 	modeEnv, groupEnv string
 }
 
-// consumerEnvs lists the four consumers (ADR 0003, ADR 0009). The group ids come from
-// the environment, never from a literal.
+// consumerEnvs lists the five consumers (ADR 0003, ADR 0009, ADR 0015). The
+// group ids come from the environment, never from a literal.
 var consumerEnvs = []consumerEnv{
 	{"INVENTORY_MODE", "INVENTORY_CONSUMER_GROUP"},
 	{"SLOTTING_MODE", "SLOTTING_CONSUMER_GROUP"},
 	{"LAYOUT_MODE", "LAYOUT_CONSUMER_GROUP"},
 	{"PACK_LEVEL_MODE", "PACK_LEVEL_CONSUMER_GROUP"},
+	{"DEMAND_MODE", "DEMAND_CONSUMER_GROUP"},
 }
 
 // plannedConsumer is a consumer with its resolved group.
@@ -108,6 +109,9 @@ func consumerBuilders(ad adapters, zones usecases.ZoneConfig) map[string]consume
 				Declared: &usecases.ApplyPackLevelDeclared{Intake: intake, PackLevels: ad.packLevels, Derive: derive},
 				Retired:  &usecases.ApplyPackLevelRetired{Intake: intake, PackLevels: ad.packLevels, Derive: derive},
 			}, logger)
+		},
+		"DEMAND_MODE": func(brokers []string, group string, logger *slog.Logger) *inboundkafka.Consumer {
+			return inboundkafka.NewDemandConsumer(brokers, group, &usecases.ApplyDemand{Intake: intake, Demand: ad.demand, Eval: eval}, logger)
 		},
 	}
 }

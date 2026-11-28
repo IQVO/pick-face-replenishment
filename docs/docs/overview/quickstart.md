@@ -35,12 +35,12 @@ sidebar_position: 3
 ## Run locally
 
 There is no in-memory mode: the service needs a real Postgres and a real Kafka ([ADR 0006](/docs/adr/0006-postgres-and-kafka-are-the-only-runtime))
-and refuses to boot without `DATABASE_URL`, `KAFKA_BROKERS` and the three `*_CONSUMER_GROUP` variables, naming the
+and refuses to boot without `DATABASE_URL`, `KAFKA_BROKERS` and the five `*_CONSUMER_GROUP` variables, naming the
 missing one. The service never creates topics through an admin API: the cluster broker auto-creates them on first write
-and infrastructure declares none; the local compose file pre-creates the five with a job.
+and infrastructure declares none; the local compose file pre-creates them with a job.
 
 ```bash
-make run-local     # docker compose: Postgres + Kafka + the five topics, then go run ./cmd/api
+make run-local     # docker compose: Postgres + Kafka + the topics, then go run ./cmd/api
 make local-down    # stop them (the Postgres volume is kept)
 ```
 
@@ -56,10 +56,11 @@ By hand, against infrastructure you already have:
 go build -o /tmp/pfr-api ./cmd/api
 HTTP_ADDR=:18080 DATABASE_URL='postgres://...' KAFKA_BROKERS=localhost:9092 \
   INVENTORY_CONSUMER_GROUP=pfr-local-inventory SLOTTING_CONSUMER_GROUP=pfr-local-slotting LAYOUT_CONSUMER_GROUP=pfr-local-layout \
+  PACK_LEVEL_CONSUMER_GROUP=pfr-local-pack-level DEMAND_CONSUMER_GROUP=pfr-local-demand \
   /tmp/pfr-api
 ```
 
-The local copies (bin levels, forward map, layout) are fed by the three Kafka consumers, so until the producers publish
+The local copies (bin levels, forward map, layout, pack levels, demand) are fed by the five Kafka consumers, so until the producers publish
 `GET /pick-faces` stays empty:
 
 ```bash

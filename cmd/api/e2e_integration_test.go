@@ -81,7 +81,7 @@ func (e env) apply(t *testing.T) {
 	t.Setenv("OTEL_SDK_DISABLED", "true")
 	t.Setenv("OTEL_TRACES_EXPORTER", "none")
 	t.Setenv("OTEL_METRICS_EXPORTER", "none")
-	for _, name := range []string{"INVENTORY", "SLOTTING", "LAYOUT", "PACK_LEVEL"} {
+	for _, name := range []string{"INVENTORY", "SLOTTING", "LAYOUT", "PACK_LEVEL", "DEMAND"} {
 		t.Setenv(name+"_MODE", "")
 		t.Setenv(name+"_CONSUMER_GROUP", name+"-"+e.tag)
 	}

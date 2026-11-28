@@ -142,6 +142,27 @@ func goldenCases() []goldenCase {
 				{events.TopicAnalytics, "urn:warehouse:pick-face-replenishment:analytics:ReplenishmentPolicyDeclared:v1", "policy_declared.analytics.golden.json"},
 			},
 		},
+		{
+			name: "ReplenishmentPolicyDeclaredDemandCover", id: "4c2b1a0f-8d7c-4b6a-a594-837261504f3e",
+			eventType: typePfx + "policy.ReplenishmentPolicyDeclared", subject: "WH1/SKU-2",
+			publish: func(s *events.Sink) error {
+				return s.PublishPolicyDeclared(context.Background(), coverDeclaration())
+			},
+			rows: []goldenRow{
+				{events.TopicAnalytics, "urn:warehouse:pick-face-replenishment:analytics:ReplenishmentPolicyDeclared:v1", "policy_declared_cover.analytics.golden.json"},
+			},
+		},
+	}
+}
+
+// coverDeclaration is the analytics fact of a DEMAND_COVER declaration
+// (ADR 0015): kind and the cover parameters present, the MIN_MAX sentinels on
+// the wire, no multiple_source.
+func coverDeclaration() policy.Declaration {
+	return policy.Declaration{
+		SiteID: "WH1", SKU: "SKU-2", MinQty: 0, MaxQty: 1, Multiple: 1,
+		Kind: policy.KindDemandCover, TargetDaysOfCover: 3, DemandWindowDays: 7,
+		Version: 1, DeclaredAt: at(9, 0),
 	}
 }
 

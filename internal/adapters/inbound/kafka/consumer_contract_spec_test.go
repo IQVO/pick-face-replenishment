@@ -27,11 +27,12 @@ import (
 // The pinned spec copies next to this consuming adapter (see
 // contracts/pinned.json for the producer repos and refs they must equal).
 const (
-	pinnedFacilitySpec      = "testdata/facility-layout.asyncapi.yaml"
-	pinnedInventorySpec     = "testdata/inventory-storage.asyncapi.yaml"
-	pinnedProductMasterSpec = "testdata/product-master.asyncapi.yaml"
-	pinnedSlottingSpec      = "testdata/slotting-optimization.asyncapi.yaml"
-	pinnedOwnSpec           = "testdata/pick-face-replenishment.asyncapi.yaml"
+	pinnedFacilitySpec        = "testdata/facility-layout.asyncapi.yaml"
+	pinnedInventorySpec       = "testdata/inventory-storage.asyncapi.yaml"
+	pinnedProductMasterSpec   = "testdata/product-master.asyncapi.yaml"
+	pinnedSlottingSpec        = "testdata/slotting-optimization.asyncapi.yaml"
+	pinnedOrderManagementSpec = "testdata/order-management.asyncapi.yaml"
+	pinnedOwnSpec             = "testdata/pick-face-replenishment.asyncapi.yaml"
 )
 
 // ownAnalyticsTopic is the topic the projector's reader config subscribes to

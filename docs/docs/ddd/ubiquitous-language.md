@@ -15,9 +15,13 @@ The terms of the context and the code identifier that implements each one.
 | Forward bin | The location code of a pick face | `Request.ForwardBin()`, table `forward_assignments.bin` |
 | Reserve bin | A known, not decommissioned Storage location of the same site whose zone code is in `RESERVE_ZONE_CODES` | `PickFaceReadModel.ReserveBins` |
 | Forward zone | A zone whose code is in `FORWARD_ZONE_CODES`; a face in a known zone outside it is not a pick face | `usecases.ZoneConfig.Forward` |
-| Policy | The explicit `MIN_MAX` rule of one (site, SKU): `minQty`, `maxQty`, `multiple`, `version` | `policy.Policy` |
-| Min, max | Reorder trigger and fill-up ceiling; `0 <= min < max` | `Policy.MinQty`, `Policy.MaxQty` |
-| Multiple | The unit a quantity is rounded down to, so a request never overfills the face; default 1 | `Policy.Multiple`, `Policy.RoundDown` |
+| Policy | The rule of one (site, SKU): the explicit `MIN_MAX` bounds, or the `DEMAND_COVER` cover rule (ADR 0015) | `policy.Policy` |
+| Min, max | The `MIN_MAX` reorder trigger and fill-up ceiling; `0 <= min < max` | `Policy.MinQty`, `Policy.MaxQty` |
+| Multiple | The unit a `MIN_MAX` quantity is rounded down to, so a request never overfills the face; default 1 | `Policy.Multiple`, `Policy.RoundDown` |
+| Demand-cover policy | The `DEMAND_COVER` kind (ADR 0015): `targetDaysOfCover` (default 3) and `demandWindowDays` (default 7) | `policy.KindDemandCover`, `Policy.TargetDaysOfCover` |
+| Demand rate | The net units of demand added over the trailing `demandWindowDays`, divided by the window's days (units/day); 0 when there is no demand | `ports.DemandView.NetUnits` |
+| Days of cover | The projected level divided by the demand rate: how long the face's stock lasts | `detection.Detect`, ADR 0015 |
+| Demand copy | The event-fed per-line site/SKU demand projection from order-management, and its signed history | `site_sku_demand_lines`, `site_sku_demand_history` |
 | Available | `on_hand - reserved` of the forward bin | `detection.Outcome.Available` |
 | Open request | The one `Requested` request of a pick face; its quantity counts as inbound stock | `detection.OpenRequest`, `RequestRepo.OpenFor` |
 | Projected level | `available + the open request's quantity` (0 without one) | `detection.Outcome.Projected` |
@@ -32,7 +36,7 @@ The terms of the context and the code identifier that implements each one.
 | Pick-face status | The REST view of a verdict: `BELOW_MIN`, `OK`, `NO_SOURCE`, `NO_POLICY` | `usecases.StatusBelowMin` and siblings |
 | Source bin policy | The versioned rule that picks the reserve bin; v1 is `fullest-reserve-bin-v1` | `detection.SourceBinPolicy`, `detection.FullestReserve` |
 | Sweep | `POST /sites/{siteId}/evaluations`: detect over every pick face of a site; converges | `usecases.EvaluateSite` |
-| Local copy | An event-fed table this context reads instead of calling a sibling | `bin_stock_levels`, `forward_assignments`, `zones`, `locations` |
+| Local copy | An event-fed table this context reads instead of calling a sibling | `bin_stock_levels`, `forward_assignments`, `zones`, `locations`, `site_sku_demand_lines` |
 | Forward map | The site's full SKU-to-slot assignment from the latest approved slot plan, with the plan's `approved_at` stamp | `forward_assignments`, `forward_assignment_maps` |
 | Stale map | A `SlotPlanApproved` whose `approved_at` is not after the recorded one; ignored | `ApplyForwardAssignmentMap.isStale` |
 | Replenishment relocation | A `StockRelocated` with reason `REPLENISHMENT` and `source_ref` = the request id; it completes the request | `replenishment.RelocationReason`, `Request.Complete` |

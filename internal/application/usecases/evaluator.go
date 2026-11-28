@@ -30,6 +30,9 @@ type Evaluator struct {
 	// Metrics counts the attempts to raise a request; nil means not
 	// instrumented.
 	Metrics ports.ReplenishmentMetrics
+	// Demand is the site/SKU demand copy a DEMAND_COVER policy derives its
+	// rate from (ADR 0015); nil reads as no demand.
+	Demand ports.DemandView
 }
 
 // Assessment is the read-only result of running the detector on one pick face.
@@ -45,7 +48,11 @@ type Assessment struct {
 	// Reserve is the candidate source bins (empty without a policy or when a
 	// request is already open).
 	Reserve []detection.ReserveBin
-	Outcome detection.Outcome
+	// DemandUnits is the net units of demand added over the policy's demand
+	// window ending at the evaluation instant (ADR 0015); 0 for a MIN_MAX
+	// policy or when the view has no demand.
+	DemandUnits int64
+	Outcome     detection.Outcome
 }
 
 func (e Evaluator) source() detection.SourceBinPolicy {
@@ -74,6 +81,11 @@ func (e Evaluator) Assess(ctx context.Context, siteID, bin, sku string) (Assessm
 			return a, err
 		}
 	}
+	if a.Policy != nil && a.Policy.Kind == policy.KindDemandCover {
+		if a.DemandUnits, err = e.demandOf(ctx, siteID, sku, a.Policy.DemandWindowDays); err != nil {
+			return a, err
+		}
+	}
 	a.Outcome = detection.Detect(a.input(), e.source())
 	return a, nil
 }
@@ -84,8 +96,9 @@ func (a Assessment) input() detection.Input {
 			Site: a.SiteID, ForwardBin: a.ForwardBin, SKU: a.SKU,
 			OnHand: a.Level.OnHand, Reserved: a.Level.Reserved,
 		},
-		Policy:  a.Policy,
-		Reserve: a.Reserve,
+		Policy:      a.Policy,
+		Reserve:     a.Reserve,
+		DemandUnits: a.DemandUnits,
 	}
 	if a.Open != nil {
 		in.Open = &detection.OpenRequest{Quantity: a.Open.Quantity()}
@@ -102,6 +115,21 @@ func (e Evaluator) policyOf(ctx context.Context, siteID, sku string) (*policy.Po
 		return nil, fmt.Errorf("read policy: %w", err)
 	}
 	return &rec.Policy, nil
+}
+
+// demandOf reads the net units of demand over the trailing windowDays of a
+// DEMAND_COVER policy, ending at the evaluation instant (ADR 0015). A nil view
+// reads as no demand.
+func (e Evaluator) demandOf(ctx context.Context, siteID, sku string, windowDays int64) (int64, error) {
+	if e.Demand == nil {
+		return 0, nil
+	}
+	at := e.Clock.Now().UTC()
+	units, err := e.Demand.NetUnits(ctx, siteID, sku, windowDays, at)
+	if err != nil {
+		return 0, fmt.Errorf("read demand: %w", err)
+	}
+	return units, nil
 }
 
 func (e Evaluator) openOf(ctx context.Context, siteID, bin, sku string) (*replenishment.Request, error) {
@@ -228,7 +256,28 @@ func (e Evaluator) plan(ctx context.Context, a Assessment, s planSpec) (*repleni
 	return req, err
 }
 
+// planBounds are the bounds a planned request is sized and capped against
+// (invariant 2 of ADR 0002): the stored MIN_MAX bounds, or the cover
+// equivalents of a DEMAND_COVER policy — min 0, max the target-cover units
+// ceil(targetDays * demandUnits / windowDays), exactly what its detector
+// Raise carries (ADR 0015). A cover face with no demand has no target to cap
+// against, so an operator-typed quantity is refused.
+func (a Assessment) planBounds() (int64, int64, error) {
+	if a.Policy.Kind != policy.KindDemandCover {
+		return a.Policy.MinQty, a.Policy.MaxQty, nil
+	}
+	if a.DemandUnits <= 0 {
+		return 0, 0, ErrNothingToReplenish
+	}
+	w := a.Policy.DemandWindowDays
+	return 0, (a.Policy.TargetDaysOfCover*a.DemandUnits + w - 1) / w, nil
+}
+
 func (e Evaluator) planAndStore(ctx context.Context, a Assessment, s planSpec) (*replenishment.Request, error) {
+	minQty, maxQty, err := a.planBounds()
+	if err != nil {
+		return nil, err
+	}
 	req, err := replenishment.Plan(replenishment.PlanInput{
 		RequestID:  e.IDs.NewRequestID(),
 		SiteID:     a.SiteID,
@@ -236,8 +285,8 @@ func (e Evaluator) planAndStore(ctx context.Context, a Assessment, s planSpec) (
 		ForwardBin: a.ForwardBin,
 		Quantity:   s.quantity,
 		Priority:   s.priority,
-		PolicyMin:  a.Policy.MinQty,
-		PolicyMax:  a.Policy.MaxQty,
+		PolicyMin:  minQty,
+		PolicyMax:  maxQty,
 		Projected:  a.Outcome.Projected,
 		Source:     s.source,
 		At:         e.Clock.Now().UTC(),

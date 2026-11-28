@@ -8,6 +8,7 @@ import (
 
 	"github.com/claudioed/pick-face-replenishment/internal/application/repository"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
+	"github.com/claudioed/pick-face-replenishment/internal/domain/policy"
 	"github.com/claudioed/pick-face-replenishment/internal/domain/replenishment"
 )
 
@@ -88,15 +89,20 @@ type getReplenishmentInput struct {
 // --- outputs (the REST bodies with snake_case names) --------------------------
 
 type policyView struct {
-	SiteID     string `json:"site_id"`
-	SKU        string `json:"sku"`
-	MinQty     int64  `json:"min_qty"`
-	MaxQty     int64  `json:"max_qty"`
-	Multiple   int64  `json:"multiple"`
-	Source     string `json:"source"`
-	Stale      bool   `json:"stale"`
-	Version    int64  `json:"version"`
-	DeclaredAt string `json:"declared_at"`
+	SiteID   string `json:"site_id"`
+	SKU      string `json:"sku"`
+	MinQty   int64  `json:"min_qty"`
+	MaxQty   int64  `json:"max_qty"`
+	Multiple int64  `json:"multiple"`
+	Source   string `json:"source"`
+	Stale    bool   `json:"stale"`
+	// Kind and the cover parameters are present only on a DEMAND_COVER policy
+	// (ADR 0015): a MIN_MAX policy's view stays byte-identical to before.
+	Kind              string `json:"kind,omitempty"`
+	TargetDaysOfCover int64  `json:"target_days_of_cover,omitempty"`
+	DemandWindowDays  int64  `json:"demand_window_days,omitempty"`
+	Version           int64  `json:"version"`
+	DeclaredAt        string `json:"declared_at"`
 }
 
 type policyPageView struct {
@@ -158,11 +164,17 @@ func instant(t time.Time) string {
 
 func toPolicy(rec repository.PolicyRecord) policyView {
 	p := rec.Policy
-	return policyView{
+	view := policyView{
 		SiteID: p.SiteID, SKU: p.SKU, MinQty: p.MinQty, MaxQty: p.MaxQty, Multiple: p.Multiple,
 		Source: string(p.Source), Stale: p.Stale,
 		Version: p.Version, DeclaredAt: instant(rec.DeclaredAt),
 	}
+	if p.Kind == policy.KindDemandCover {
+		view.Kind = string(p.Kind)
+		view.TargetDaysOfCover = p.TargetDaysOfCover
+		view.DemandWindowDays = p.DemandWindowDays
+	}
+	return view
 }
 
 func toPolicyPage(page usecases.PolicyPage) policyPageView {
@@ -269,7 +281,8 @@ func (d Deps) registerTools(server *mcp.Server) {
 
 	addTool(server, &mcp.Tool{
 		Name: "get_policy",
-		Description: "Read the replenishment policy of one site and SKU: min_qty, max_qty, multiple, version and declared_at. " +
+		Description: "Read the replenishment policy of one site and SKU: kind (MIN_MAX, or DEMAND_COVER with its " +
+			"target_days_of_cover and demand_window_days, ADR 0015), min_qty, max_qty, multiple, version and declared_at. " +
 			"Read-only; fails with policy-not-found when no policy is declared and invalid-site-id or invalid-sku for a blank id.",
 		// The annotations stay inline: the authority fitness sensor reads
 		// ReadOnlyHint statically, and a shared variable would hide it.

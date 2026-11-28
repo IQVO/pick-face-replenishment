@@ -85,8 +85,15 @@ type policyDeclaredData struct {
 	Multiple int64  `json:"multiple"`
 	// MultipleSource is DECLARED or PACK_DERIVED; absent on a fact that does not say.
 	MultipleSource string `json:"multiple_source,omitempty"`
-	Version        int64  `json:"version"`
-	DeclaredAt     string `json:"declared_at"`
+	// Kind is DEMAND_COVER on a demand-cover declaration; a MIN_MAX
+	// declaration stays byte-identical to before ADR 0015 (absent).
+	Kind string `json:"kind,omitempty"`
+	// TargetDaysOfCover and DemandWindowDays are the DEMAND_COVER parameters
+	// (ADR 0015); absent on a MIN_MAX declaration.
+	TargetDaysOfCover int64  `json:"target_days_of_cover,omitempty"`
+	DemandWindowDays  int64  `json:"demand_window_days,omitempty"`
+	Version           int64  `json:"version"`
+	DeclaredAt        string `json:"declared_at"`
 }
 
 func ts(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) }
@@ -152,8 +159,21 @@ func policyFact(d policy.Declaration) fact {
 		data: policyDeclaredData{
 			SiteID: d.SiteID, SKU: d.SKU, MinQty: d.MinQty, MaxQty: d.MaxQty, Multiple: d.Multiple,
 			MultipleSource: multipleSource(d.Source), Version: d.Version, DeclaredAt: ts(d.DeclaredAt),
+			Kind:              coverKind(d.Kind),
+			TargetDaysOfCover: d.TargetDaysOfCover,
+			DemandWindowDays:  d.DemandWindowDays,
 		},
 	}
+}
+
+// coverKind is the optional kind of ReplenishmentPolicyDeclared: present only
+// for a DEMAND_COVER declaration (the MIN_MAX payload stays byte-identical to
+// the one published before ADR 0015, like multipleSource for DECLARED).
+func coverKind(kind policy.Kind) string {
+	if kind == policy.KindDemandCover {
+		return string(kind)
+	}
+	return ""
 }
 
 // build encodes f as one outbox message per destination topic. The CloudEvents
