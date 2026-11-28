@@ -11,8 +11,9 @@ pick-face-replenishment both PUBLISHES and CONSUMES. It publishes the
 `ReplenishmentRequest` events to `warehouse.pick-face-replenishment.events`
 (integration) and mirrors them, plus the analytics-only
 `ReplenishmentPolicyDeclared`, to `warehouse.pick-face-replenishment.analytics`
-(read only by this service's own analytics side). It consumes three sibling
-topics to feed durable local copies and to close requests (ADR 0003). Contract:
+(read only by this service's own analytics side). It consumes five sibling
+topics to feed durable local copies, to size `DEMAND_COVER` and to close
+requests (ADR 0003, ADR 0015). Contract:
 `apis/asyncapi.yaml`; decision records: `docs/adr/0003-local-copies-and-consumed-contracts.md`
 and `docs/adr/0004-cloudevents-envelope-and-type-catalogue.md`.
 
@@ -126,15 +127,17 @@ reason of `StockRelocated`.
 | `com.warehouse.wms.facility-layout.zone.ZoneRegistered` | `warehouse.facility.events` | facility-layout | zone code per zone | `LAYOUT_CONSUMER_GROUP` | `LAYOUT_MODE` |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered` | `warehouse.facility.events` | facility-layout | `locations` copy | `LAYOUT_CONSUMER_GROUP` | `LAYOUT_MODE` |
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned` | `warehouse.facility.events` | facility-layout | removes a location | `LAYOUT_CONSUMER_GROUP` | `LAYOUT_MODE` |
+| `com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged` | `warehouse.order-management.events` | order-management | `site_sku_demand_history` copy (ACTIVE +, REMOVED −) that sizes `DEMAND_COVER` (ADR 0015) | `DEMAND_CONSUMER_GROUP` | `DEMAND_MODE` |
 
 A reserve bin is a Storage location (absent `role` = Storage) in a zone listed
 in `RESERVE_ZONE_CODES` (default `RSV`).
 
 ## Consumer group id and environment
 
-Four consumers, each with a stable group id read from env, never a hardcoded
+Five consumers, each with a stable group id read from env, never a hardcoded
 string literal: `INVENTORY_CONSUMER_GROUP`, `SLOTTING_CONSUMER_GROUP`,
-`LAYOUT_CONSUMER_GROUP`, `PACK_LEVEL_CONSUMER_GROUP`.
+`LAYOUT_CONSUMER_GROUP`, `PACK_LEVEL_CONSUMER_GROUP`,
+`DEMAND_CONSUMER_GROUP`.
 `internal/architecture/fitness_test.go`'s
 TestKafkaConsumerGroupNeverHardcodedInline enforces this (a real incident:
 wes-work-planning's hardcoded group id let a locally-run e2e-tests process
@@ -163,6 +166,8 @@ and the copies converge (an unseen bin reads as level 0, ADR 0005).
 | `SLOTTING_CONSUMER_GROUP` | none | required: group id of the slotting consumer |
 | `LAYOUT_MODE` | `kafka` | the layout consumer (`warehouse.facility.events`) always runs; `permissive` is rejected |
 | `LAYOUT_CONSUMER_GROUP` | none | required: group id of the layout consumer |
+| `DEMAND_MODE` | `kafka` | the demand consumer (`warehouse.order-management.events`) always runs; `permissive` is rejected (ADR 0015) |
+| `DEMAND_CONSUMER_GROUP` | none | required: group id of the demand consumer |
 | `RESERVE_ZONE_CODES` / `FORWARD_ZONE_CODES` | `RSV` / `FWD` | zone codes that make a location a reserve bin / a forward pick face |
 
 There is no in-memory runtime: the local copies live in Postgres, so a restart
