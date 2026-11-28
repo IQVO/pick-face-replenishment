@@ -358,6 +358,28 @@ components:
               multiple: 6
               version: 1
               declared_at: "2026-10-17T09:00:00Z"
+        - name: declaredDemandCover
+          summary: SKU-2 at WH1 declared a DEMAND_COVER policy of 3 days of cover over a 7-day window (ADR 0015).
+          payload:
+            specversion: "1.0"
+            id: "4c2b1a0f-8d7c-4b6a-a594-837261504f3e"
+            source: "/warehouse/pick-face-replenishment"
+            type: "com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared"
+            subject: "WH1/SKU-2"
+            time: "2026-11-28T09:00:00Z"
+            datacontenttype: "application/json"
+            dataschema: "urn:warehouse:pick-face-replenishment:analytics:ReplenishmentPolicyDeclared:v1"
+            data:
+              site_id: "WH1"
+              sku: "SKU-2"
+              min_qty: 0
+              max_qty: 1
+              multiple: 1
+              kind: "DEMAND_COVER"
+              target_days_of_cover: 3
+              demand_window_days: 7
+              version: 1
+              declared_at: "2026-11-28T09:00:00Z"
 
     ReplenishmentRequestedAnalytics:
       name: ReplenishmentRequested
@@ -830,6 +852,9 @@ components:
                 max_qty: { type: integer, minimum: 1 }
                 multiple: { type: integer, minimum: 1 }
                 multiple_source: { type: string, enum: [DECLARED, PACK_DERIVED], description: "Optional; absent on facts that do not say." }
+                kind: { type: string, enum: [MIN_MAX, DEMAND_COVER], description: "The policy's rule (ADR 0015). Optional; absent on a MIN_MAX declaration, whose payload is byte-identical to before ADR 0015." }
+                target_days_of_cover: { type: integer, minimum: 1, description: "DEMAND_COVER parameter (ADR 0015): days of forward cover to hold at the pick face. Present only when kind is DEMAND_COVER; default 3." }
+                demand_window_days: { type: integer, minimum: 1, description: "DEMAND_COVER parameter (ADR 0015): trailing window the demand rate is derived over. Present only when kind is DEMAND_COVER; default 7." }
                 version: { type: integer, minimum: 1 }
                 declared_at: { type: string, format: date-time }
 
