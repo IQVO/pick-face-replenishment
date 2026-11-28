@@ -1,0 +1,66 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://pick-face-replenishment-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Pick-face replenishment agent for the Warehouse Management System (read-only): answers which forward pick faces of a site are below their minimum, have no reserve source or no policy (with on-hand, reserved and available stock and the policy min/max), and what the replenishment requests that move stock from a reserve bin to a forward bin are doing (Requested, Completed or Cancelled). Stock levels are event-fed local copies and may lag the inventory ledger by a few seconds. It changes nothing: declaring a policy, requesting or cancelling a replenishment are REST operations of this context.",
+  "name": "pick-face-replenishment",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/pick-face-replenishment"
+  },
+  "skills": [
+    {
+      "description": "Read the forward pick faces of one site ordered by forward bin, a page at a time (limit 1..500, default 100): SKU, onHand, reserved and available quantity, the policy minQty and maxQty (absent without a policy), the openRequestId (absent without an open request) and a status: BELOW_MIN (projected level at or below the minimum), OK, NO_SOURCE (below minimum but no reserve bin can supply it) or NO_POLICY. Optionally only one status. Pass the returned nextCursor for the next page. siteId is required.",
+      "examples": [
+        "{\"skill\":\"pick_face_status\",\"arguments\":{\"siteId\":\"SITE-1\"}}",
+        "{\"skill\":\"pick_face_status\",\"arguments\":{\"siteId\":\"SITE-1\",\"status\":\"BELOW_MIN\",\"limit\":50}}"
+      ],
+      "id": "pick_face_status",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Pick-face status of a site",
+      "tags": [
+        "replenishment",
+        "pick-face",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Read replenishment requests. With requestId (starting with repl-) it answers that one request: forward and reserve source bin, quantity, movedQuantity once completed, priority, state (Requested, Completed or Cancelled), the policy min and max it was raised under, requestedAt, completedAt or cancelledAt with cancelReason, and version. Without requestId it lists requests newest first, a page at a time (limit 1..500, default 100), optionally only those of one siteId, one sku and/or one state; pass the returned nextCursor for the next page. requestId cannot be combined with filters or paging.",
+      "examples": [
+        "{\"skill\":\"replenishment_lookup\",\"arguments\":{\"requestId\":\"repl-1b4e28ba\"}}",
+        "{\"skill\":\"replenishment_lookup\",\"arguments\":{\"siteId\":\"SITE-1\",\"state\":\"Requested\"}}"
+      ],
+      "id": "replenishment_lookup",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Replenishment request lookup",
+      "tags": [
+        "replenishment",
+        "request",
+        "read",
+        "authority:L1"
+      ]
+    }
+  ],
+  "version": "1.0.0"
+}
