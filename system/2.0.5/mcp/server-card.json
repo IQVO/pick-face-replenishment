@@ -1,0 +1,20 @@
+{
+  "name": "com.warehouse.wms/pick-face-replenishment",
+  "version": "2.0.5",
+  "title": "Pick Face Replenishment MCP",
+  "description": "Min/max forward pick-face replenishment: raises requests that move stock from reserve to forward slots, driven by event-fed local copies of stock levels and slot plans.",
+  "websiteUrl": "https://iqvo.github.io/pick-face-replenishment/",
+  "repository": {
+    "url": "https://github.com/IQVO/pick-face-replenishment",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/pick-face-replenishment",
+      "protocolVersions": [
+        "2026-07-28"
+      ]
+    }
+  ]
+}
