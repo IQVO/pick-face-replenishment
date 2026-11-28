@@ -120,6 +120,7 @@ every other type ignored, `permissive` is rejected at boot):
 | `warehouse.slotting-optimization.events` | `SlotPlanApproved` (the approved forward map) | `SLOTTING_CONSUMER_GROUP` |
 | `warehouse.facility.events` | `ZoneRegistered`, `LocationSlotRegistered`, `LocationSlotDecommissioned` | `LAYOUT_CONSUMER_GROUP` |
 | `warehouse.product-master.events` | `ProductPackLevelDeclared`, `ProductPackLevelRetired` (ADR 0009) | `PACK_LEVEL_CONSUMER_GROUP` |
+| `warehouse.order-management.events` | `SiteSkuDemandChanged` (the demand projection a DEMAND_COVER policy reads, ADR 0015) | `DEMAND_CONSUMER_GROUP` |
 
 Contracts are pinned in `apis/asyncapi.yaml`.
 
@@ -129,7 +130,7 @@ Contracts are pinned in `apis/asyncapi.yaml`.
 
 Postgres and Kafka are the only runtime (ADR 0006): there is no in-memory
 mode, no consumer that is off and no optional relay. `cmd/api` refuses to
-boot without `DATABASE_URL`, `KAFKA_BROKERS` and all four `*_CONSUMER_GROUP`
+boot without `DATABASE_URL`, `KAFKA_BROKERS` and all five `*_CONSUMER_GROUP`
 variables. The service never creates topics through an admin API: the
 cluster broker auto-creates them on first write. Migrations run at boot.
 
