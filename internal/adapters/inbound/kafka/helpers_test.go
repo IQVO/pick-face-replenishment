@@ -109,6 +109,7 @@ type world struct {
 	requests  *memory.RequestRepo
 	read      *flakyRead
 	levels    *memory.PackLevelView
+	demand    *memory.DemandView
 	log       *memory.EventLog
 	processed *memory.ProcessedEventRepo
 	uow       *countingUoW
@@ -119,10 +120,12 @@ func newWorld() *world {
 	policies, requests, read := memory.NewPolicyRepo(), memory.NewRequestRepo(), memory.NewReadModel()
 	log, processed := memory.NewEventLog(), memory.NewProcessedEventRepo()
 	levels := memory.NewPackLevelView()
+	demand := memory.NewDemandView()
 	return &world{
 		policies: policies, requests: requests, read: &flakyRead{ReadModel: read}, log: log, processed: processed, levels: levels,
-		uow:  &countingUoW{inner: memory.NewUnitOfWork(policies, requests, read, log, processed, levels)},
-		logs: &logBuffer{},
+		demand: demand,
+		uow:    &countingUoW{inner: memory.NewUnitOfWork(policies, requests, read, log, processed, levels, demand)},
+		logs:   &logBuffer{},
 	}
 }
 
@@ -136,6 +139,7 @@ func (w *world) eval() usecases.Evaluator {
 	return usecases.Evaluator{
 		Policies: w.policies, Requests: w.requests, Read: w.read, Events: w.log,
 		Clock: system.Clock{}, IDs: system.RandomIDs{}, Zones: usecases.DefaultZoneConfig(),
+		Demand: w.demand,
 	}
 }
 
@@ -213,6 +217,14 @@ func (w *world) productMasterConsumer() *kafkaconsumer.Consumer {
 	return &kafkaconsumer.Consumer{
 		Name: "product-master", Topic: kafkaconsumer.ProductMasterTopic,
 		Handlers: kafkaconsumer.ProductMasterHandlers(w.packLevelUseCases(), w.logger()),
+		Logger:   w.logger(), Retry: fastRetry,
+	}
+}
+
+func (w *world) demandConsumer() *kafkaconsumer.Consumer {
+	return &kafkaconsumer.Consumer{
+		Name: "demand", Topic: kafkaconsumer.DemandTopic,
+		Handlers: kafkaconsumer.DemandHandlers(&usecases.ApplyDemand{Intake: w.intake(), Demand: w.demand, Eval: w.eval()}, w.logger()),
 		Logger:   w.logger(), Retry: fastRetry,
 	}
 }

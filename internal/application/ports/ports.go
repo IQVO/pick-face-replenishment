@@ -5,6 +5,7 @@ package ports
 
 import (
 	"context"
+	"time"
 
 	"github.com/claudioed/pick-face-replenishment/internal/application/repository"
 	"github.com/claudioed/pick-face-replenishment/internal/domain/packlevel"
@@ -107,6 +108,24 @@ type PackLevelView interface {
 	Get(ctx context.Context, sku string, level packlevel.Level) (packlevel.PackLevel, bool, error)
 	// Save upserts the level (the caller decided it supersedes the stored one).
 	Save(ctx context.Context, l packlevel.PackLevel) error
+}
+
+// DemandView is the event-fed local copy of order-management's site/SKU demand
+// (ADR 0015), the conformist twin of the bin-stock copy: per-line current
+// demand plus the timestamped history the rolling demand rate is derived from.
+// Inside a UnitOfWork it joins the transaction carried in ctx.
+type DemandView interface {
+	// ApplyChange records one demand fact in one step: the line's current row
+	// (a later fact for the same source order line replaces it, whatever its
+	// state) and the history delta. A fact whose event id is already in the
+	// history changes nothing (the processed-event claim usually skips it
+	// before this is reached; the history's key is the belt-and-braces).
+	ApplyChange(ctx context.Context, change repository.DemandChange) error
+	// NetUnits returns the net units of demand added for the site and SKU
+	// over the trailing windowDays ending at `at` (half-open (start, at]),
+	// clamped at 0 when the window nets negative. The demand rate is
+	// NetUnits / windowDays units/day (ADR 0015).
+	NetUnits(ctx context.Context, siteCode, sku string, windowDays int64, at time.Time) (int64, error)
 }
 
 // EventSink is the write side of the transactional outbox, in domain terms.

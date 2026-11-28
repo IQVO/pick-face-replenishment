@@ -101,6 +101,8 @@ spec:
               value: {{ .Values.config.layoutConsumerGroup | quote }}
             - name: PACK_LEVEL_CONSUMER_GROUP
               value: {{ .Values.config.packLevelConsumerGroup | quote }}
+            - name: DEMAND_CONSUMER_GROUP
+              value: {{ .Values.config.demandConsumerGroup | quote }}
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

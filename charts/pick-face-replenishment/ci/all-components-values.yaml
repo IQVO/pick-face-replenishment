@@ -14,6 +14,7 @@ config:
   slottingConsumerGroup: "pick-face-replenishment-slotting"
   layoutConsumerGroup: "pick-face-replenishment-layout"
   packLevelConsumerGroup: "pick-face-replenishment-pack-levels"
+  demandConsumerGroup: "pick-face-replenishment-demand"
 gatewayApi:
   enabled: true
   parentRefs:

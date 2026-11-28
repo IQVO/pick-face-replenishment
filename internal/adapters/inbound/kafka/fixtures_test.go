@@ -83,6 +83,21 @@ func productMasterMsg(id, typ, data string) []byte {
 	return ce(id, "/warehouse/product-master", typ, "SKU-1", "urn:warehouse:product-master:events:"+name+":v1", data)
 }
 
+// The demand topic's messages are order-management's own contract (its
+// ADR 0035/0044), restated here as raw JSON, keyed `<order>/line/<line_no>`.
+const (
+	typeDemand   = "com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged"
+	typeOrderAll = "com.warehouse.wes.order-management.order.OrderAllocated"
+)
+
+func demandMsg(id, order string, line int, site, sku string, units int, state string) []byte {
+	data := `{"source_order_id":"` + order + `","line_no":` + strconv.Itoa(line) +
+		`,"site_id":"` + site + `","sku":"` + sku + `","demanded_units":` + strconv.Itoa(units) +
+		`,"due_at":"2026-11-28T18:00:00Z","state":"` + state + `","assignment_version":"static-site-v1"}`
+	return ce(id, "/warehouse/order-management", typeDemand, order+"/line/"+strconv.Itoa(line),
+		"urn:warehouse:order-management:events:SiteSkuDemandChanged:v1", data)
+}
+
 func packDeclaredMsg(id, level, gtin string, unitsPerPack, version int) []byte {
 	data := `{"sku":"SKU-1","level":"` + level + `","gtin":"` + gtin + `","child_gtin":"00012345678905","qty_of_child":` + strconv.Itoa(unitsPerPack) +
 		`,"units_per_pack":` + strconv.Itoa(unitsPerPack) + `,"is_orderable":true,"is_despatch_unit":true,"effective_from":"2026-09-01T00:00:00Z","version":` + strconv.Itoa(version) + `}`

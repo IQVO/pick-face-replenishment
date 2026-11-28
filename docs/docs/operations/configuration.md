@@ -31,6 +31,10 @@ default and no fallback.
 | `SLOTTING_CONSUMER_GROUP` | none | **yes** | Group id of the slotting consumer. | `cmd/api/consumers.go` |
 | `LAYOUT_MODE` | `kafka` | no | Same, for the layout consumer. | `cmd/api/consumers.go` |
 | `LAYOUT_CONSUMER_GROUP` | none | **yes** | Group id of the layout consumer. | `cmd/api/consumers.go` |
+| `PACK_LEVEL_MODE` | `kafka` | no | Same, for the pack-level consumer (ADR 0009). | `cmd/api/consumers.go` |
+| `PACK_LEVEL_CONSUMER_GROUP` | none | **yes** | Group id of the pack-level consumer (`warehouse.product-master.events`, ADR 0009). | `cmd/api/consumers.go` |
+| `DEMAND_MODE` | `kafka` | no | Same, for the demand consumer (order-management's `SiteSkuDemandChanged`, ADR 0015). | `cmd/api/consumers.go` |
+| `DEMAND_CONSUMER_GROUP` | none | **yes** | Group id of the demand consumer (`warehouse.order-management.events`); feeds the site/SKU demand copy a DEMAND_COVER policy reads (ADR 0015). | `cmd/api/consumers.go` |
 | `SHUTDOWN_DRAIN_DELAY` | `5s` | no | Go duration to wait after `/readyz` flips to 503 and before the listener closes. `0` disables the wait; negative or malformed logs a WARN and uses `5s`. | `cmd/api/config.go` |
 | `LOG_LEVEL` | `info` | no | `debug`, `info`, `warn` (or `warning`), `error`, case-insensitive; anything else is `info`. Logs are JSON on stdout. | `cmd/api/config.go` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | Collector OTLP/gRPC endpoint, `host:port` or URL. | `cmd/api/telemetry.go` |
@@ -42,12 +46,12 @@ default and no fallback.
 
 Postgres and Kafka are the only runtime ([ADR 0006](/docs/adr/0006-postgres-and-kafka-are-the-only-runtime)).
 `loadBootConfig` refuses to boot (the process exits 1, before it opens a connection or binds the listener) when
-`DATABASE_URL`, `KAFKA_BROKERS` or one of the three `*_CONSUMER_GROUP` variables is empty. Every problem is reported at
+`DATABASE_URL`, `KAFKA_BROKERS` or one of the five `*_CONSUMER_GROUP` variables is empty. Every problem is reported at
 once and each message names its variable.
 
 ### Consumer modes
 
-The three `*_MODE` variables are kept for the deployment contract, but there is one mode: every consumer always runs.
+The five `*_MODE` variables are kept for the deployment contract, but there is one mode: every consumer always runs.
 `planConsumers` refuses to boot when:
 
 - a `*_MODE` is `permissive` (`INVENTORY_MODE=permissive is not supported: this context runs on real Kafka`);
@@ -167,6 +171,7 @@ fails when `cmd/api` reads a variable the chart does not render.
 | `config.inventoryConsumerGroup` | `INVENTORY_CONSUMER_GROUP` | **yes** | `pick-face-replenishment-inventory` (clearing it fails the render) |
 | `config.slottingConsumerGroup` | `SLOTTING_CONSUMER_GROUP` | **yes** | `pick-face-replenishment-slotting` |
 | `config.layoutConsumerGroup` | `LAYOUT_CONSUMER_GROUP` | **yes** | `pick-face-replenishment-layout` |
+| `config.demandConsumerGroup` | `DEMAND_CONSUMER_GROUP` | **yes** | `pick-face-replenishment-demand` (ADR 0015) |
 | `config.httpAddr`, `config.logLevel` | `HTTP_ADDR`, `LOG_LEVEL` | no | `:8080`, `info` |
 | `config.outboxRelayInterval`, `config.outboxMaxAttempts` | `OUTBOX_RELAY_INTERVAL`, `OUTBOX_MAX_ATTEMPTS` | no | not rendered (binary: `1s`), `20` |
 | `config.forwardZoneCodes`, `config.reserveZoneCodes` | `FORWARD_ZONE_CODES`, `RESERVE_ZONE_CODES` | no | not rendered (binary: `FWD`, `RSV`) |

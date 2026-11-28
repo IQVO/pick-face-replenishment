@@ -143,6 +143,7 @@ config:
   slottingConsumerGroup: "pick-face-replenishment-slotting"     # SLOTTING_CONSUMER_GROUP (warehouse.slotting-optimization.events)
   layoutConsumerGroup: "pick-face-replenishment-layout"         # LAYOUT_CONSUMER_GROUP (warehouse.facility.events)
   packLevelConsumerGroup: "pick-face-replenishment-pack-levels"         # PACK_LEVEL_CONSUMER_GROUP (warehouse.product-master.events)
+  demandConsumerGroup: "pick-face-replenishment-demand"                  # DEMAND_CONSUMER_GROUP (warehouse.order-management.events, ADR 0015)
 
 # MANDATORY: the chart refuses to render unless database.url or
 # database.existingSecret is set (templates/_helpers.tpl:
