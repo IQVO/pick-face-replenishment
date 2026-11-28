@@ -67,10 +67,43 @@ func TestCoverQuantityIsAtLeastOneAndUrgentAtHalfTarget(t *testing.T) {
 }
 
 func TestCoverWithoutDemandIsHealthy(t *testing.T) {
-	// rate 0: no demand, no request, even at zero stock.
+	// rate 0: no demand, no request, even at zero stock — and even when the
+	// face is oversold (a negative projected level must not turn "no demand"
+	// into a request).
 	got := detection.Detect(coverIn(t, coverP(t), 0, 0), v1)
 	if got.Kind != detection.KindHealthy {
 		t.Fatalf("kind = %s, want Healthy (no demand => no request)", got.Kind)
+	}
+	oversold := detection.Input{
+		Face:        detection.PickFace{Site: "WH1", ForwardBin: "FWD-1", SKU: "SKU-1", OnHand: 0, Reserved: 5},
+		Policy:      coverP(t),
+		Reserve:     bins("RSV-A", 100, 0),
+		DemandUnits: 0,
+	}
+	if got := detection.Detect(oversold, v1); got.Kind != detection.KindHealthy {
+		t.Fatalf("kind = %s, want Healthy (no demand, even oversold)", got.Kind)
+	}
+}
+
+func TestCoverExactlyAtTheTargetIsHealthy(t *testing.T) {
+	// projected * window == target * units exactly: cover at the target, no
+	// shortfall of even one unit.
+	in := coverIn(t, coverPol(t, 3, 7), 3, 7) // 3*7 == 3*7
+	if got := detection.Detect(in, v1); got.Kind != detection.KindHealthy {
+		t.Fatalf("kind = %s, want Healthy (cover exactly at the target)", got.Kind)
+	}
+}
+
+func TestCoverHalfTheTargetIsUrgent(t *testing.T) {
+	// 2 * projected * window == target * units exactly: the face covers half
+	// the target days, the URGENT boundary.
+	in := coverIn(t, coverPol(t, 4, 2), 7, 7) // 2*7*2 == 4*7
+	got := detection.Detect(in, v1)
+	if got.Kind != detection.KindRaise {
+		t.Fatalf("kind = %s, want Raise", got.Kind)
+	}
+	if got.Params.Priority != replenishment.PriorityUrgent {
+		t.Fatalf("priority = %s, want URGENT at exactly half the target cover", got.Params.Priority)
 	}
 }
 

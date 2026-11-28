@@ -47,6 +47,17 @@ func TestDemandCoverDefaults(t *testing.T) {
 	}
 }
 
+func TestDemandCoverAcceptsTheOneDayBoundary(t *testing.T) {
+	// The smallest legal parameters: one day of cover over a one-day window.
+	p, err := newCover(1, 1)
+	if err != nil {
+		t.Fatalf("a one-day target over a one-day window must be valid: %v", err)
+	}
+	if p.TargetDaysOfCover != 1 || p.DemandWindowDays != 1 {
+		t.Fatalf("cover params = %d/%d, want 1/1", p.TargetDaysOfCover, p.DemandWindowDays)
+	}
+}
+
 func TestDemandCoverValidation(t *testing.T) {
 	cases := []struct {
 		name            string
