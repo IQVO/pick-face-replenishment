@@ -60,5 +60,5 @@ then.
 - Seller stock in a reserve bin is never offered as a source, which matches what a request can move.
 - Rows written from a seller's level before this change keep that level and its version: nothing in the row says
   which owner wrote it. A site that had seller stock at that time is corrected by the next fleet level whose version is
-  higher, or by deleting the affected rows and letting the producer's resync refill them.
+  higher, or by deleting the affected rows and letting the producer's resync refill them once it is released.
 - The `ignored` outcome is visible per message in the consumer's structured log.
