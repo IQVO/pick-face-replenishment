@@ -159,8 +159,8 @@ Finally `DELETE /policies/SITE-1/SKU-1` needs `If-Match`: without it `400 invali
 ## Kafka
 
 All three consumers and the outbox relay always run. The fleet has **one** shared Kafka broker (in-cluster Bitnami,
-external access at `localhost:9092` from the kind cluster); `make run-local` starts its own broker on the same host
-port, so with the kind cluster up either stop it or run the binary by hand (see *Run locally*) with `KAFKA_BROKERS`
+external access at `localhost:9092` from the k3s cluster); `make run-local` starts its own broker on the same host
+port, so with the k3s cluster up either stop it or run the binary by hand (see *Run locally*) with `KAFKA_BROKERS`
 pointing at the shared broker.
 
 - Every `*_CONSUMER_GROUP` and `KAFKA_BROKERS` is required, or the process refuses to boot
