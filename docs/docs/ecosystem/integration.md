@@ -19,7 +19,7 @@ unauthenticated, and its MCP server (`cmd/mcp`, ADR 0007) is read-only. Kafka is
 
 | Edge | Protocol | Contract | Status today |
 | --- | --- | --- | --- |
-| inventory-storage to this service | Kafka `warehouse.inventory.events` | `com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged` | **built and published** (inventory-storage ADR 0040; producer change P1 of ADR 0003): absolute `on_hand` and `reserved` per `<bin>:<sku>` with a strictly increasing `version`, raised in the ledger's own transaction. The field names are the ones this service decodes. There is no backfill: a bin learns its first level at its next change. |
+| inventory-storage to this service | Kafka `warehouse.inventory.events` | `com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged` | **built and published** (inventory-storage ADR 0040; producer change P1 of ADR 0003): absolute `on_hand` and `reserved` per `<bin>:<sku>` with a strictly increasing `version`, raised in the ledger's own transaction. The field names are the ones this service decodes. Only fleet-owned levels are kept: a level with an `owner_ref` (seller stock, inventory-storage ADR 0045, its own version series) is ignored (ADR 0016). A bin learns its level at its next change, or when an operator runs inventory-storage's level resync, which re-emits this event with reason `RESYNC` for every pair with located stock; that resync is being added to inventory-storage and is not released yet. |
 | inventory-storage to this service | Kafka `warehouse.inventory.events` | `com.warehouse.wms.inventory-storage.stock.StockRelocated` | **built and published**; its `reason` enum is `SLOTTING`, `CONSOLIDATION`, `MANUAL` and `REPLENISHMENT` (inventory-storage ADR 0041; producer change P4). `REPLENISHMENT`, the only reason that completes a request, is set only by a completed `REPLENISH` task, with `source_ref` = the task's `request_ref`; the same transaction also raises two `BinStockLevelChanged` events with reason `REPLENISHMENT` (source bin, then destination bin). |
 | slotting-optimization to this service | Kafka `warehouse.slotting-optimization.events` | `com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved` | **built and published**: `plan_id`, `site_id`, `approved_at`, the full `assignments[{sku, slot}]` map |
 | facility-layout to this service | Kafka `warehouse.facility.events` | `...facility-layout.zone.ZoneRegistered`, `...locationslot.LocationSlotRegistered`, `...locationslot.LocationSlotDecommissioned` | **built and published** (`role` is absent on events from before it existed and means Storage) |
@@ -40,8 +40,9 @@ fulfillment-execution, applied by inventory-storage as a relocation with reason 
 `StockRelocated`. In `warehouse-infra` (`origin/develop`) this service is registered (database, four consumer groups, Kong
 route, and the MCP, analytics and web remote components enabled in its helm values) and wes-work-planning has `REPLENISHMENT_MODE=kafka`; cluster state was not checked, so live is not claimed.
 The `REPLENISH` path must still be seeded in process-path-management (post-deploy seed step 1 of the infra README)
-before requests can be planned. Until a bin changes, its level is unknown and detection reports `NO_SOURCE`
-(inventory-storage has no backfill);
+before requests can be planned. Until a bin changes, its level is unknown and detection reports `NO_SOURCE`, unless an operator runs
+inventory-storage's level resync (reason `RESYNC`, being added there and not released yet), which re-emits every
+pair's level as an ordinary `BinStockLevelChanged` that this service applies like any other;
 the sweep endpoint and the pick-face view report this state instead of failing.
 
 ```mermaid
@@ -83,7 +84,7 @@ ADRs are immutable, so their statements keep their date. Read these against `ori
 | ADR 0001: P3b (wes-work-planning turns `ReplenishmentRequested` into `REPLENISH` work) is planned, not built | built, enabled in infra: wes-work-planning ADR 0042 (`replenishment_consumer.go`, started with `REPLENISHMENT_MODE=kafka`, set in `warehouse-infra` `helm-values/wes-work-planning.yaml`); the `REPLENISH` path is declared in process-path-management ADR 0036 and still has to be seeded per cluster |
 | ADR 0001: "No edge to ... `product-master` in v1" | built: this service consumes `ProductPackLevelDeclared` and `ProductPackLevelRetired` (ADR 0009, `productmaster_consumer.go`) |
 | ADR 0009 (was `Status: Proposed`) | implemented on `origin/develop` (PR #26: `pack_level.go`, `productmaster_consumer.go`, migration `0003`); the ADR's Status line was flipped to Accepted on 2026-11-14, see its addendum |
-| ADR 0003: `BinStockLevelChanged` is a pending producer change; until P1 ships `bin_stock_levels` stays empty | shipped; no backfill, so a bin is learned at its next change |
+| ADR 0003: `BinStockLevelChanged` is a pending producer change; until P1 ships `bin_stock_levels` stays empty | shipped; a bin is learned at its next change or from inventory-storage's operator level resync (reason `RESYNC`; being added there, not released yet) |
 | ADR 0003: until P4 ships no relocation carries `REPLENISHMENT` | shipped (inventory-storage ADR 0041) |
 | ADR 0003: slotting-optimization's relocation consumer does not filter on `reason` | it acts only on reason `SLOTTING` and counts other reasons as unmatched (`internal/application/usecases/record_relocation.go`) |
 
@@ -94,7 +95,7 @@ database transaction with the `processed_events` claim (see the [Runbook](/docs/
 
 | Type | Fields read | Effect | Failure behaviour |
 | --- | --- | --- | --- |
-| `BinStockLevelChanged` | `site_code`, `bin`, `sku`, `on_hand`, `reserved`, `version` (`reason`, `occurred_at` ignored) | upsert `bin_stock_levels` only when `version` is greater than the stored one, then evaluate the SKU's pick face | blank ids, negative levels or `version` below 1: dead-lettered at once |
+| `BinStockLevelChanged` | `site_code`, `bin`, `sku`, `owner_ref`, `on_hand`, `reserved`, `version` (`reason`, `occurred_at` ignored, so `RESYNC` applies like any reason) | ignore a level with a non-empty `owner_ref` (ADR 0016); otherwise upsert `bin_stock_levels` only when `version` is greater than the stored one, then evaluate the SKU's pick face | blank ids, negative levels or `version` below 1: dead-lettered at once |
 | `StockRelocated` | `relocation_id`, `site_code`, `sku`, `from_bin`, `to_bin`, `quantity`, `reason`, `source_ref` | complete the open request named by `source_ref` when reason is `REPLENISHMENT` and site, SKU and both bins match | anything else is ignored; a `REPLENISHMENT` relocation whose `source_ref` has the shape of a request id and whose quantity is below 1 is dead-lettered |
 | `SlotPlanApproved` | `plan_id`, `site_id`, `approved_at`, `assignments[{sku, slot}]` (`moves`, `supersedes_plan_id` ignored) | replace the site's forward map, cancel requests whose bin no longer holds their SKU, evaluate new or moved faces | older or equal `approved_at`: `stale`, ignored; blank fields or a SKU assigned twice: dead-lettered |
 | `ZoneRegistered` | `zoneId`, `siteCode`, `zoneCode` | upsert `zones` | blank field: dead-lettered |
