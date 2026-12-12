@@ -89,3 +89,30 @@ func TestGoldenBinLevelResync_FillsAnUnknownReserveBin(t *testing.T) {
 	assertLevel(t, w, "R-01", 2, 4)
 	assertEvents(t, w, "ReplenishmentRequested")
 }
+
+// A seller's level (owner_ref present, its own version series) changes
+// nothing: it neither fills the fleet level nor blocks the next fleet version
+// that is lower than the seller's.
+func TestGoldenBinLevelOfASellerIsNotTheFleetLevel(t *testing.T) {
+	w := newWorld()
+	w.seed(t)
+	c := w.inventoryConsumer()
+
+	seller := binLevelClone(t, "golden-seller-face", "F-01", 8, 9, "PICK")
+	seller["data"].(map[string]any)["owner_ref"] = "seller-a"
+	handle(t, c, goldenJSON(t, seller))
+	sellerReserve := binLevelClone(t, "golden-seller-reserve", "R-01", 0, 7, "PICK")
+	sellerReserve["data"].(map[string]any)["owner_ref"] = "seller-a"
+	handle(t, c, goldenJSON(t, sellerReserve))
+
+	if n := strings.Count(w.logs.String(), "outcome=ignored"); n != 2 {
+		t.Fatalf("seller levels logged ignored %d times, want 2:\n%s", n, w.logs.String())
+	}
+	assertLevel(t, w, "F-01", 0, 0)
+	assertLevel(t, w, "R-01", 100, 1)
+	assertEvents(t, w)
+
+	handle(t, c, goldenJSON(t, binLevelClone(t, "golden-fleet-face", "F-01", 8, 2, "PICK")))
+	assertLevel(t, w, "F-01", 8, 2)
+	assertEvents(t, w, "ReplenishmentRequested")
+}
