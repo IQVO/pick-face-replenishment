@@ -119,7 +119,7 @@ reason of `StockRelocated`.
 
 | `type` | topic | producer | effect | group env | mode env |
 | --- | --- | --- | --- | --- | --- |
-| `com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged` | `warehouse.inventory.events` | inventory-storage | `bin_stock_levels` copy; apply only when `version` is greater than the stored one | `INVENTORY_CONSUMER_GROUP` | `INVENTORY_MODE` |
+| `com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged` | `warehouse.inventory.events` | inventory-storage | `bin_stock_levels` copy of fleet stock (a level with an `owner_ref` is ignored, ADR 0016); apply only when `version` is greater than the stored one | `INVENTORY_CONSUMER_GROUP` | `INVENTORY_MODE` |
 | `com.warehouse.wms.inventory-storage.stock.StockRelocated` | `warehouse.inventory.events` | inventory-storage | completes a request only when `reason` is `REPLENISHMENT` and `source_ref`, SKU and bins match | `INVENTORY_CONSUMER_GROUP` | `INVENTORY_MODE` |
 | `com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved` | `warehouse.slotting-optimization.events` | slotting-optimization | replaces the site's `forward_assignments` wholesale; cancels requests with `ASSIGNMENT_CHANGED` | `SLOTTING_CONSUMER_GROUP` | `SLOTTING_MODE` |
 | `com.warehouse.wms.product-master.product.ProductPackLevelDeclared` | `warehouse.product-master.events` | product-master | keeps the pack-level copy and re-derives the multiple of the site's `PACK_DERIVED` policies (ADR 0009) | `PACK_LEVEL_CONSUMER_GROUP` | `PACK_LEVEL_MODE` |
