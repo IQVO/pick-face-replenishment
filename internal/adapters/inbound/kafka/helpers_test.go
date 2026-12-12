@@ -149,6 +149,16 @@ func (w *world) eval() usecases.Evaluator {
 // 60. Nothing is requested yet.
 func (w *world) seed(t *testing.T) {
 	t.Helper()
+	w.seedFace(t)
+	if _, err := w.read.ReadModel.ApplyBinLevel(bg, repository.BinLevel{SiteCode: "S1", Bin: "R-01", SKU: "SKU-1", OnHand: 100, Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// seedFace is seed without any bin level: the layout, the forward map and the
+// policy are known, but no level of F-01 or R-01 has arrived yet.
+func (w *world) seedFace(t *testing.T) {
+	t.Helper()
 	for _, err := range []error{
 		w.read.SaveZone(bg, repository.Zone{ID: "z-fwd", SiteCode: "S1", ZoneCode: "FWD"}),
 		w.read.SaveZone(bg, repository.Zone{ID: "z-rsv", SiteCode: "S1", ZoneCode: "RSV"}),
@@ -159,9 +169,6 @@ func (w *world) seed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	if _, err := w.read.ReadModel.ApplyBinLevel(bg, repository.BinLevel{SiteCode: "S1", Bin: "R-01", SKU: "SKU-1", OnHand: 100, Version: 1}); err != nil {
-		t.Fatal(err)
 	}
 	p, err := policy.New("S1", "SKU-1", 10, 60, 1)
 	if err != nil {
