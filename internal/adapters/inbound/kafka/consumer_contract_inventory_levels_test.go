@@ -116,3 +116,36 @@ func TestGoldenBinLevelOfASellerIsNotTheFleetLevel(t *testing.T) {
 	assertLevel(t, w, "F-01", 8, 2)
 	assertEvents(t, w, "ReplenishmentRequested")
 }
+
+// A level whose version equals the stored one is stale, the same as a lower
+// one: a RESYNC of an already-applied version changes nothing and raises
+// nothing.
+func TestGoldenBinLevelResync_EqualVersionIsStale(t *testing.T) {
+	w := newWorld()
+	w.seedFace(t)
+	c := w.inventoryConsumer()
+
+	handle(t, c, belowMin("e-face-low", 2))
+	handle(t, c, goldenJSON(t, binLevelClone(t, "golden-resync-1", "R-01", 2, 4, "RESYNC")))
+	handle(t, c, goldenJSON(t, binLevelClone(t, "golden-resync-same", "R-01", 0, 4, "RESYNC")))
+
+	if n := strings.Count(w.logs.String(), "outcome=stale"); n != 1 {
+		t.Fatalf("equal version logged stale %d times, want 1:\n%s", n, w.logs.String())
+	}
+	assertLevel(t, w, "R-01", 2, 4)
+	assertEvents(t, w, "ReplenishmentRequested")
+}
+
+// An explicit empty owner_ref is fleet stock, the same as an absent one.
+func TestGoldenBinLevelWithAnEmptyOwnerIsFleet(t *testing.T) {
+	w := newWorld()
+	w.seed(t)
+	c := w.inventoryConsumer()
+
+	fleet := binLevelClone(t, "golden-fleet-empty-owner", "F-01", 8, 2, "PICK")
+	fleet["data"].(map[string]any)["owner_ref"] = ""
+	handle(t, c, goldenJSON(t, fleet))
+
+	assertLevel(t, w, "F-01", 8, 2)
+	assertEvents(t, w, "ReplenishmentRequested")
+}
