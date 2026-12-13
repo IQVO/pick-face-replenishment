@@ -127,5 +127,5 @@ downstream to drop work it has not released: wes-work-planning withdraws its `RE
 ## REST surface
 
 `apis/openapi.yaml` (12 operations) is the synchronous contract for planners, the console and agents
-([API reference](/docs/api-reference)). It is declared on `http://localhost:8080` and, for the kind cluster, as
+([API reference](/docs/api-reference)). It is declared on `http://localhost:8080` and, for the k3s cluster, as
 `http://localhost:8000/api/pick-face-replenishment` through Kong, a route `warehouse-infra` creates from `helm-values/pick-face-replenishment.yaml` (`gatewayApi`). The reports Service has no route there.
