@@ -92,7 +92,8 @@ line can be joined to its trace; records written without one (boot, shutdown, wo
 | INFO | `event processed` | `type`, `event_id`, `subject`, `outcome` (`applied`, `duplicate`, `stale`, `ignored`) | one message handled |
 | WARN | `skipping a message that is not a valid CloudEvent` | `consumer`, `topic`, `error` | committed past, never retried |
 | WARN | `dead-lettering an event that can never be applied` | `consumer`, `type`, `event_id`, `error` | poison payload |
-| ERROR | `kafka reader error; retrying` | `consumer`, `topic`, `detail` | kafka-go is retrying a group join: the broker is unreachable or the consumed topic does not exist yet (its producer has not written). Not a readiness failure; the consumer recovers by itself |
+| INFO | `consumed topics do not exist yet; the consumer group has not joined` | `missing_topics`, `error` | the consumer waits (backoff 250 ms to 5 s, no limit, this line at most every ~10 s) for its topic to exist before it joins its group (ADR 0017); it joins by itself once the producer has written. Not a readiness failure |
+| ERROR | `kafka reader error; retrying` | `consumer`, `topic`, `detail` | kafka-go is retrying a group join: the broker or the group coordinator is failing (a missing topic is the INFO line above, not this one). Not a readiness failure; the consumer recovers by itself |
 | ERROR | `<consumer> handling failed; retrying the same message` | `error`, `partition`, `offset`, `attempt`, `max_attempts`, `retry_in` | transient failure, logged on every attempt |
 | ERROR | `<consumer> handling failed after the maximum attempts; dead-lettering the message` | `error`, `partition`, `offset`, `attempts` | moved to the `.dlq` topic |
 | ERROR | `<consumer> message can never be applied; dead-lettering it without retry` | `error`, `partition`, `offset` | poison, immediate |

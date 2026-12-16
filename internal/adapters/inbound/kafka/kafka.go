@@ -53,9 +53,11 @@ type Reader interface {
 // durable. A group without a committed offset starts at the first offset, so
 // a fresh deployment replays the whole topic and the local copies converge.
 //
-// kafkago.NewReader does not dial the broker: the connection is opened by the
-// first FetchMessage inside the consumer's own goroutine, so constructing a
-// Reader never blocks process startup on Kafka being reachable.
+// kafkago.NewReader does not block on the broker, but the consumer-group join
+// starts INSIDE it (not at the first FetchMessage). A reader built before its
+// topic exists therefore joins against nothing and never recovers, so the
+// consumers build it lazily, from this config, after the topic wait (ADR 0017,
+// topic_wait.go).
 func readerConfig(brokers []string, topic, groupID string) kafkago.ReaderConfig {
 	return kafkago.ReaderConfig{
 		Brokers: brokers,
