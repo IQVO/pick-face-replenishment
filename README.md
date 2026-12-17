@@ -146,7 +146,7 @@ testcontainers end-to-end test in `make integration`, which does not use it.
 Note: the compose `topics` job pre-creates five topics with the broker's
 auto-creation off, and `warehouse.product-master.events` (consumed by the
 pack-level consumer, ADR 0009) is not among them — locally that consumer
-stays idle until the topic exists.
+waits (INFO `consumed topics do not exist yet`) until the topic exists and then joins by itself (ADR 0017).
 
 Or by hand against infrastructure you already have:
 
