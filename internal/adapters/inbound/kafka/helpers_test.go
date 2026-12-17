@@ -263,8 +263,8 @@ func (w *world) layoutConsumer() *kafkaconsumer.Consumer {
 // writer, DeadLetterInvalid, and a Close that works on a never-started reader.
 func assertConstructed(t *testing.T, c *kafkaconsumer.Consumer, topic string, types ...string) {
 	t.Helper()
-	if c.Topic != topic || c.Reader == nil || c.DLQ == nil || !c.DeadLetterInvalid {
-		t.Fatalf("consumer = %+v, want topic %s, a reader, a DLQ writer and DeadLetterInvalid", c, topic)
+	if c.Topic != topic || c.Reader != nil || c.DLQ == nil || !c.DeadLetterInvalid {
+		t.Fatalf("consumer = %+v, want topic %s, NO reader yet (Run builds it after the topic wait, ADR 0017), a DLQ writer and DeadLetterInvalid", c, topic)
 	}
 	if len(c.Handlers) != len(types) {
 		t.Fatalf("%d handlers, want %d", len(c.Handlers), len(types))

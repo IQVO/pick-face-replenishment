@@ -64,7 +64,7 @@ The five `*_MODE` variables are kept for the deployment contract, but there is o
 metadata request that names no topic (reachability only). The verdict is cached for 3 s and a round of checks is
 bounded by 2 s. Topics are **not** part of readiness: the service never creates topics through an admin API, the cluster
 broker auto-creates them on first write (the relay's writer sets `AllowAutoTopicCreation`; infrastructure declares none),
-and a consumed topic that does not exist yet shows as consumer retry logs, never as `503`. An unreachable broker or
+and a consumed topic that does not exist yet makes its consumer wait before joining its group (ADR 0017; an INFO line, never a `503`). An unreachable broker or
 database answers `503` (`dependency-unavailable`, `not ready: kafka`). `GET /healthz` is liveness only.
 
 ## `cmd/mcp`

@@ -42,8 +42,9 @@ below describe what any deployment must provide.
 metadata request that names no topic (reachability only; the verdict is cached for 3 s and a round of checks is bounded
 by 2 s). **Topics play no part in readiness**: the broker auto-creates the service's own topics on first write, so a
 pod that waited for them could never become ready and so never publish, and a consumed topic exists only once its
-producer ran. A missing consumed topic shows up as consumer retry logs (`kafka reader error; retrying`, with the
-consumer and the topic, [Observability](/docs/operations/observability)), not as an unready pod. The listener also only
+producer ran. A missing consumed topic makes its consumer wait before it joins its group (ADR 0017; INFO
+`consumed topics do not exist yet`, [Observability](/docs/operations/observability)), not an unready pod, and the consumer
+joins by itself once the topic exists. The listener also only
 starts after `buildAdapters` has succeeded: the embedded migrations ran (retried 5 times over about 15 s, see
 `internal/bootretry`) and the first `Ping` of the pool worked. A database that never becomes reachable therefore keeps
 the process from listening (it exits with the last error after the retry budget). Kafka is dialled lazily inside the
