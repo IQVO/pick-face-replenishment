@@ -136,6 +136,8 @@ generate, all KILLED with a shrunk counterexample:
 - Observation: a NUL character in a site id or SKU is not rejected by the domain, REST or A2A layers. The policy list cursor joins site and SKU with a NUL separator, so with the in-memory adapter such a key would page wrongly (found by the policy pagination property; the property therefore draws ids without NUL). Postgres refuses NUL in text columns, so the production path is expected to fail at the store (not verified here). Behaviour left unchanged.
 - Observation: the consumers return only nil or the poison marker (a payload that can never be applied, dead-lettered by the run loop) for any input over the in-memory adapters; no retryable error is reachable without an injected store fault, which the existing example tests cover.
 
+- cloudevents.Decode tolerates member order and numbers beyond float64 inside `data` (harness-template decision 0003): the SDK failed the envelope, dropped the members after `data` or cut `data` short, so a valid event was rejected as not-a-CloudEvent. `cloudevents_order_test.go` pins it.
+
 - Observation (wave 2): a manual raise mints its request id before the aggregate validates the quantity, so a refused
   raise consumes an id (the next accepted request skips a number). Harmless (ids are opaque); the service model asserts
   each raised id is fresh instead of predicting a counter. Behaviour left unchanged.
