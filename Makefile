@@ -21,13 +21,14 @@ COVERAGE_OUT       := coverage.out
 COVERAGE_PKGS      := ./internal/domain/...,./internal/application/...
 COVERAGE_THRESHOLD := 90
 
-# The fast mutation subset — kept in sync with the `mutation-fast` CI job: every
-# domain package of this context, each mutated on its own. `replenishment` is
-# the richest, most behaviourally-dense aggregate; `policy`, `detection` (the
-# pure detector) and `shared` (the ECMA-262 blank rule) are small and quick.
-# Thresholds/workers/timeout live in .gremlins.yaml so both use identical
-# settings. A new package under internal/domain/ MUST be added here AND to the
-# `mutation-fast` loop in ci.yml.
+# The fast mutation subset — the `mutation-fast` CI job runs `make mutation`,
+# so this is the one list: every domain package of this context, each mutated
+# on its own. The class-A aggregates of PBT.md "Model-based coverage"
+# (`replenishment`, `policy`, `packlevel`) each have a model-based test;
+# `detection` (the pure detector) and `shared` (the ECMA-262 blank rule) are
+# small and quick. Thresholds/workers/timeout live in .gremlins.yaml so both
+# use identical settings. A new package under internal/domain/ MUST be added
+# here.
 MUTATION_FAST_PKGS := ./internal/domain/replenishment ./internal/domain/policy ./internal/domain/packlevel ./internal/domain/detection ./internal/domain/shared
 # The exhaustive scheduled run — kept in sync with the `mutation` CI job.
 MUTATION_FULL_PKG  := ./internal/domain
