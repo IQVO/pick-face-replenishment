@@ -354,7 +354,7 @@ and builds it.
 | `make test`, `make bdd`, `make arch-test` | unit, godog features, hexagonal and fleet fitness tests |
 | `make integration` | testcontainers suites (needs Docker), including the end-to-end test that boots `run()` on real Postgres and Kafka |
 | `make run-local` / `make local-down` | the service on a docker-compose Postgres + Kafka / stop them |
-| `make mutation` | gremlins over the four domain packages |
+| `make mutation` | gremlins once per `MUTATION_FAST_PKGS` package (all five domain packages) |
 | `make vuln` | `govulncheck ./...` |
 
 lefthook runs `fmt-check`, `vet` and `lint` on pre-commit and `make check`
@@ -375,8 +375,8 @@ the repository root: the godog suite lives in `features/` and
   end-to-end analytics path (ADR 0008).
 - **Architecture fitness**: `internal/architecture` (`make arch-test`, CI
   `arch-test`).
-- **Mutation**: gremlins over the domain packages — `mutation-fast` on every
-  push/PR, the exhaustive `mutation` run on schedule.
+- **Mutation**: gremlins once per domain package (`MUTATION_FAST_PKGS`) —
+  `mutation-fast` on every push/PR, the exhaustive `mutation` run on schedule.
 - **Web**: the remote has its own vitest suite (CI job `web`).
 
 CI (`.github/workflows/ci.yml`) runs on every push and PR: `lint`,
