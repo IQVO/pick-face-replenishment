@@ -42,6 +42,7 @@ var mcpWriteUseCases = map[string]bool{
 	"ApplyBinLevel": true, "ApplyForwardAssignmentMap": true, "ApplyZone": true, "ApplyLocationRegistered": true,
 	"ApplyLocationDecommissioned": true, "ApplyRelocation": true,
 	"ApplyPackLevelDeclared": true, "ApplyPackLevelRetired": true,
+	"ApplyDemand":        true,
 	"DeclarePolicyInput": true, "RequestReplenishmentInput": true, "Intake": true,
 }
 

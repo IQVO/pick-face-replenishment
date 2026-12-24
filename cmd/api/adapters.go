@@ -28,10 +28,12 @@ type adapters struct {
 	read     ports.PickFaceReadModel
 	// packLevels is the local copy of product-master's pack levels.
 	packLevels ports.PackLevelView
-	events     ports.EventSink
-	uow        ports.UnitOfWork
-	clock      ports.Clock
-	ids        ports.IDGenerator
+	// demand is the local copy of order-management's site/SKU demand (ADR 0015).
+	demand ports.DemandView
+	events ports.EventSink
+	uow    ports.UnitOfWork
+	clock  ports.Clock
+	ids    ports.IDGenerator
 	// metrics counts the attempts to raise a request (nil: not instrumented).
 	metrics ports.ReplenishmentMetrics
 	// processed is the consumers' processed-event claim table.
@@ -84,6 +86,7 @@ func postgresAdapters(pool *pgxpool.Pool) adapters {
 	ad := adapters{
 		policies: postgres.NewPolicyRepo(pool), requests: postgres.NewRequestRepo(pool), read: postgres.NewReadModel(pool),
 		packLevels: postgres.NewPackLevelView(pool),
+		demand:     postgres.NewDemandView(pool),
 		events:     events.NewSink(ob), uow: postgres.NewUnitOfWork(pool),
 		clock: system.Clock{}, ids: system.RandomIDs{},
 		processed: postgres.NewProcessedEventRepo(pool),
@@ -100,6 +103,7 @@ func (a adapters) evaluator(zones usecases.ZoneConfig) usecases.Evaluator {
 	return usecases.Evaluator{
 		Policies: a.policies, Requests: a.requests, Read: a.read, Events: a.events,
 		Clock: a.clock, IDs: a.ids, Zones: zones, Metrics: a.metrics,
+		Demand: a.demand,
 	}
 }
 

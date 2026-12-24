@@ -1,7 +1,7 @@
 # Local infrastructure for `make run-local`: the real Postgres and the real
 # Kafka the service runs on (ADR 0006: there is no in-memory mode). On the
 # shared cluster the broker auto-creates every topic on first write (ADR 0006
-# Amendment 1); locally the `topics` job pre-creates the five this context
+# Amendment 1); locally the `topics` job pre-creates the ones this context
 # consumes and produces, with one partition, so the consumed topics exist
 # before the upstream contexts have published. The service never creates
 # topics through an admin API.
@@ -54,6 +54,8 @@ services:
           warehouse.inventory.events \
           warehouse.slotting-optimization.events \
           warehouse.facility.events \
+          warehouse.product-master.events \
+          warehouse.order-management.events \
           warehouse.pick-face-replenishment.events \
           warehouse.pick-face-replenishment.analytics; do
           kafka-topics --bootstrap-server localhost:9092 --create --if-not-exists --topic "$$topic" --partitions 1 --replication-factor 1

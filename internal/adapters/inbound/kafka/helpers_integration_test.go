@@ -53,6 +53,7 @@ type pgWorld struct {
 	policies  *postgres.PolicyRepo
 	requests  *postgres.RequestRepo
 	read      *postgres.ReadModel
+	demand    *postgres.DemandView
 	events    *events.Sink
 	uow       *postgres.UnitOfWork
 	processed *postgres.ProcessedEventRepo
@@ -65,6 +66,7 @@ func newPGWorld(t *testing.T) *pgWorld {
 	pool := pgtest.NewPool(t)
 	return &pgWorld{
 		policies: postgres.NewPolicyRepo(pool), requests: postgres.NewRequestRepo(pool), read: postgres.NewReadModel(pool),
+		demand: postgres.NewDemandView(pool),
 		events: events.NewSink(postgres.NewOutboxRepo(pool)), uow: postgres.NewUnitOfWork(pool), processed: postgres.NewProcessedEventRepo(pool),
 		count: func(table string) int { return pgtest.Count(t, pool, table) },
 	}
@@ -78,6 +80,7 @@ func (w *pgWorld) eval() usecases.Evaluator {
 	return usecases.Evaluator{
 		Policies: w.policies, Requests: w.requests, Read: w.read, Events: w.events,
 		Clock: systemClock{}, IDs: &itIDs{}, Zones: usecases.DefaultZoneConfig(),
+		Demand: w.demand,
 	}
 }
 

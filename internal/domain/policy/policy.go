@@ -31,6 +31,35 @@ var (
 	// ErrNotPackDerived is returned when a re-derivation or a stale flag is
 	// asked of a DECLARED policy: a DECLARED policy never changes by itself.
 	ErrNotPackDerived = errors.New("policy: only a PACK_DERIVED policy re-derives its multiple")
+	// ErrInvalidKind is returned when the kind is neither MIN_MAX nor
+	// DEMAND_COVER.
+	ErrInvalidKind = errors.New("policy: kind must be MIN_MAX or DEMAND_COVER")
+	// ErrInvalidCoverParams is returned when a DEMAND_COVER parameter is below
+	// one day.
+	ErrInvalidCoverParams = errors.New("policy: targetDaysOfCover and demandWindowDays must each be at least 1")
+	// ErrCoverHasBounds is returned when a DEMAND_COVER declaration also types
+	// a min, max or multiple: those are the MIN_MAX rule's parameters.
+	ErrCoverHasBounds = errors.New("policy: a DEMAND_COVER policy carries no minQty, maxQty or multiple")
+)
+
+// The DEMAND_COVER defaults of ADR 0015: three days of cover, rate over the
+// trailing week.
+const (
+	DefaultTargetDaysOfCover = int64(3)
+	DefaultDemandWindowDays  = int64(7)
+)
+
+// Kind says which replenishment rule a Policy carries (ADR 0015). The kind is
+// additive: a row written before ADR 0015 has none and reads as MIN_MAX.
+type Kind string
+
+// The kinds.
+const (
+	// KindMinMax is the explicit bounds rule of ADR 0002.
+	KindMinMax Kind = "MIN_MAX"
+	// KindDemandCover sizes requests from the site and SKU's demand rate
+	// instead of explicit bounds.
+	KindDemandCover Kind = "DEMAND_COVER"
 )
 
 // Source says where a policy's Multiple comes from (ADR 0009).
@@ -55,6 +84,11 @@ const (
 // the Multiple was derived from a CASE pack level. Stale is only ever true for
 // a PACK_DERIVED policy whose CASE level was retired with no replacement: the
 // last derived Multiple is kept until a CASE level is declared again.
+//
+// A DEMAND_COVER policy (ADR 0015) carries the same value shape with the
+// sentinel bounds (0, 1) and multiple 1, plus its own parameters:
+// TargetDaysOfCover and DemandWindowDays, each at least one day. The
+// parameters of the MIN_MAX rule are meaningless for it and are never read.
 type Policy struct {
 	SiteID   string
 	SKU      string
@@ -64,19 +98,30 @@ type Policy struct {
 	Version  int64
 	Source   Source
 	Stale    bool
+	Kind     Kind
+	// TargetDaysOfCover is the DEMAND_COVER policy's days of forward cover to
+	// hold at the face; 0 on a MIN_MAX policy.
+	TargetDaysOfCover int64
+	// DemandWindowDays is the trailing window the DEMAND_COVER policy derives
+	// its demand rate over; 0 on a MIN_MAX policy.
+	DemandWindowDays int64
 }
 
 // Declaration is the fact raised each time a policy is declared or changed:
-// the analytics-only ReplenishmentPolicyDeclared event.
+// the analytics-only ReplenishmentPolicyDeclared event. Kind and the cover
+// parameters are set only on a DEMAND_COVER declaration (ADR 0015).
 type Declaration struct {
-	SiteID     string
-	SKU        string
-	MinQty     int64
-	MaxQty     int64
-	Multiple   int64
-	Source     Source
-	Version    int64
-	DeclaredAt time.Time
+	SiteID            string
+	SKU               string
+	MinQty            int64
+	MaxQty            int64
+	Multiple          int64
+	Source            Source
+	Kind              Kind
+	TargetDaysOfCover int64
+	DemandWindowDays  int64
+	Version           int64
+	DeclaredAt        time.Time
 }
 
 // New declares a DECLARED policy at version 1.
@@ -91,6 +136,42 @@ func NewPackDerived(siteID, sku string, minQty, maxQty, unitsPerPack int64) (Pol
 	return RestoreWith(siteID, sku, minQty, maxQty, unitsPerPack, 1, SourcePackDerived, false)
 }
 
+// NewDemandCover declares a DEMAND_COVER policy at version 1 (ADR 0015):
+// target days of forward cover, demand rate derived over the trailing
+// demandWindowDays. A zero parameter takes its ADR 0015 default.
+func NewDemandCover(siteID, sku string, targetDaysOfCover, demandWindowDays int64) (Policy, error) {
+	return RestoreDemandCover(siteID, sku, targetDaysOfCover, demandWindowDays, 1)
+}
+
+// RestoreDemandCover rebuilds a persisted or redeclared DEMAND_COVER policy,
+// running the same validation as NewDemandCover. A zero parameter takes its
+// ADR 0015 default.
+func RestoreDemandCover(siteID, sku string, targetDaysOfCover, demandWindowDays, version int64) (Policy, error) {
+	if targetDaysOfCover == 0 {
+		targetDaysOfCover = DefaultTargetDaysOfCover
+	}
+	if demandWindowDays == 0 {
+		demandWindowDays = DefaultDemandWindowDays
+	}
+	p := Policy{
+		SiteID: siteID, SKU: sku, MinQty: 0, MaxQty: 1, Multiple: 1,
+		Version: version, Source: SourceDeclared, Kind: KindDemandCover,
+		TargetDaysOfCover: targetDaysOfCover, DemandWindowDays: demandWindowDays,
+	}
+	if err := p.validate(); err != nil {
+		return Policy{}, err
+	}
+	return p, nil
+}
+
+// WithCover returns a new DEMAND_COVER policy for the same site and SKU with
+// the given cover parameters and Version+1, whatever kind the receiver was:
+// a redeclaration replaces the rule wholesale (ADR 0015). The receiver is left
+// untouched. A zero parameter takes its ADR 0015 default.
+func (p Policy) WithCover(targetDaysOfCover, demandWindowDays int64) (Policy, error) {
+	return RestoreDemandCover(p.SiteID, p.SKU, targetDaysOfCover, demandWindowDays, p.Version+1)
+}
+
 // Restore rebuilds a persisted DECLARED policy, running the same validation as
 // New, so a corrupt row can never become a live value.
 func Restore(siteID, sku string, minQty, maxQty, multiple, version int64) (Policy, error) {
@@ -98,7 +179,8 @@ func Restore(siteID, sku string, minQty, maxQty, multiple, version int64) (Polic
 }
 
 // RestoreWith rebuilds a persisted policy of any source. An empty source is
-// DECLARED (rows written before ADR 0009 have none).
+// DECLARED (rows written before ADR 0009 have none); an empty kind is MIN_MAX
+// (rows written before ADR 0015 have none).
 func RestoreWith(siteID, sku string, minQty, maxQty, multiple, version int64, source Source, stale bool) (Policy, error) {
 	if source == "" {
 		source = SourceDeclared
@@ -178,14 +260,17 @@ func (p Policy) RoundDown(n int64) int64 {
 // Declaration returns the fact to publish for this policy at the given time.
 func (p Policy) Declaration(at time.Time) Declaration {
 	return Declaration{
-		SiteID:     p.SiteID,
-		SKU:        p.SKU,
-		MinQty:     p.MinQty,
-		MaxQty:     p.MaxQty,
-		Multiple:   p.Multiple,
-		Source:     p.Source,
-		Version:    p.Version,
-		DeclaredAt: at.UTC(),
+		SiteID:            p.SiteID,
+		SKU:               p.SKU,
+		MinQty:            p.MinQty,
+		MaxQty:            p.MaxQty,
+		Multiple:          p.Multiple,
+		Source:            p.Source,
+		Kind:              p.Kind,
+		TargetDaysOfCover: p.TargetDaysOfCover,
+		DemandWindowDays:  p.DemandWindowDays,
+		Version:           p.Version,
+		DeclaredAt:        at.UTC(),
 	}
 }
 
@@ -196,16 +281,42 @@ func (p Policy) validate() error {
 	if shared.IsBlank(p.SKU) {
 		return ErrBlankSKU
 	}
+	if p.Version < 1 {
+		return ErrInvalidVersion
+	}
+	if p.Kind == "" {
+		p.Kind = KindMinMax
+	}
+	if p.Kind == KindDemandCover {
+		return p.validateCover()
+	}
+	if p.Kind != KindMinMax {
+		return ErrInvalidKind
+	}
 	if p.MinQty < 0 || p.MinQty >= p.MaxQty {
 		return ErrInvalidBounds
 	}
 	if p.Multiple < 1 {
 		return ErrInvalidMultiple
 	}
-	if p.Version < 1 {
-		return ErrInvalidVersion
-	}
 	return p.validateSource()
+}
+
+// validateCover enforces the DEMAND_COVER invariants (ADR 0015): each cover
+// parameter at least one day, the MIN_MAX parameters at their sentinels
+// (min 0, max 1, multiple 1) so a stored row is never read as bounds, and a
+// DECLARED source: a cover policy's multiple is never pack-derived.
+func (p Policy) validateCover() error {
+	if p.TargetDaysOfCover < 1 || p.DemandWindowDays < 1 {
+		return ErrInvalidCoverParams
+	}
+	if p.MinQty != 0 || p.MaxQty != 1 || p.Multiple != 1 {
+		return ErrCoverHasBounds
+	}
+	if p.Source != SourceDeclared || p.Stale {
+		return ErrInvalidSource
+	}
+	return nil
 }
 
 func (p Policy) validateSource() error {

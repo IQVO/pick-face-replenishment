@@ -22,13 +22,13 @@ signals; mutation testing exists because green tests can assert nothing.
    and `COVERAGE_THRESHOLD` in the `Makefile`): proves lines executed, nothing
    about whether the test asserted the right thing.
 3. **Mutation testing** (`make mutation`, gremlins over every package in
-   `MUTATION_FAST_PKGS`: `replenishment`, `policy`, `detection`, `shared`):
+   `MUTATION_FAST_PKGS`: `replenishment`, `policy`, `packlevel`, `detection`, `shared`):
    proves the tests actually ASSERT. A mutant is a deliberately broken copy
    (`<` becomes `<=`, `+` becomes `-`); if the suite still passes, it LIVED and
    no test would catch that bug. `make mutation-full` is the exhaustive
    scheduled run. A new package under `internal/domain/` must be added to
-   `MUTATION_FAST_PKGS` and to the `mutation-fast` loop in
-   `.github/workflows/ci.yml`.
+   `MUTATION_FAST_PKGS` in the Makefile, the single list the
+   `mutation-fast` CI job runs through `make mutation`.
 4. **BDD / behaviour** (`make bdd`, godog `TestFeatures`): proves a use case
    end to end over the in-memory adapters (66 scenarios in `features/*.feature`,
    steps in `features/features_*_test.go`, package `features_test`). Never put a

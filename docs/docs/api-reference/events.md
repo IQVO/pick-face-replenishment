@@ -46,8 +46,9 @@ which projects it into the analytical database behind `GET /reports/replenishmen
 | `com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned` | `warehouse.facility.events` | `locationCode` | layout consumer |
 | `com.warehouse.wms.product-master.product.ProductPackLevelDeclared` | `warehouse.product-master.events` | SKU | product-master consumer (`PACK_LEVEL_MODE` / `PACK_LEVEL_CONSUMER_GROUP`) |
 | `com.warehouse.wms.product-master.product.ProductPackLevelRetired` | `warehouse.product-master.events` | SKU | product-master consumer |
+| `com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged` | `warehouse.order-management.events` | `<source_order_id>/line/<line_no>` | demand consumer (`DEMAND_MODE` / `DEMAND_CONSUMER_GROUP`, ADR 0015) |
 
-Eight types are consumed. Dead-letter topics are `<consumed topic>.dlq` for each of the four consumed topics
+Nine types are consumed. Dead-letter topics are `<consumed topic>.dlq` for each of the five consumed topics
 ([Runbook](/docs/operations/runbook#dead-letter-topics)). Every other type on a consumed topic is ignored.
 
 Producer status of the consumed types today (checked on each sibling's `origin/develop`): see

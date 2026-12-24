@@ -1,0 +1,22 @@
+{
+  "specversion": "1.0",
+  "id": "4c2b1a0f-8d7c-4b6a-a594-837261504f3e",
+  "source": "/warehouse/pick-face-replenishment",
+  "type": "com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared",
+  "subject": "WH1/SKU-2",
+  "time": "2026-10-17T09:00:00Z",
+  "datacontenttype": "application/json",
+  "dataschema": "urn:warehouse:pick-face-replenishment:analytics:ReplenishmentPolicyDeclared:v1",
+  "data": {
+    "site_id": "WH1",
+    "sku": "SKU-2",
+    "min_qty": 0,
+    "max_qty": 1,
+    "multiple": 1,
+    "kind": "DEMAND_COVER",
+    "target_days_of_cover": 3,
+    "demand_window_days": 7,
+    "version": 1,
+    "declared_at": "2026-10-17T09:00:00Z"
+  }
+}

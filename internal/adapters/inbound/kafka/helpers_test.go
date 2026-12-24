@@ -109,6 +109,7 @@ type world struct {
 	requests  *memory.RequestRepo
 	read      *flakyRead
 	levels    *memory.PackLevelView
+	demand    *memory.DemandView
 	log       *memory.EventLog
 	processed *memory.ProcessedEventRepo
 	uow       *countingUoW
@@ -119,10 +120,12 @@ func newWorld() *world {
 	policies, requests, read := memory.NewPolicyRepo(), memory.NewRequestRepo(), memory.NewReadModel()
 	log, processed := memory.NewEventLog(), memory.NewProcessedEventRepo()
 	levels := memory.NewPackLevelView()
+	demand := memory.NewDemandView()
 	return &world{
 		policies: policies, requests: requests, read: &flakyRead{ReadModel: read}, log: log, processed: processed, levels: levels,
-		uow:  &countingUoW{inner: memory.NewUnitOfWork(policies, requests, read, log, processed, levels)},
-		logs: &logBuffer{},
+		demand: demand,
+		uow:    &countingUoW{inner: memory.NewUnitOfWork(policies, requests, read, log, processed, levels, demand)},
+		logs:   &logBuffer{},
 	}
 }
 
@@ -136,6 +139,7 @@ func (w *world) eval() usecases.Evaluator {
 	return usecases.Evaluator{
 		Policies: w.policies, Requests: w.requests, Read: w.read, Events: w.log,
 		Clock: system.Clock{}, IDs: system.RandomIDs{}, Zones: usecases.DefaultZoneConfig(),
+		Demand: w.demand,
 	}
 }
 
@@ -144,6 +148,16 @@ func (w *world) eval() usecases.Evaluator {
 // SKU-1), the forward map of plan-seed approved at t0, and a policy min 10 max
 // 60. Nothing is requested yet.
 func (w *world) seed(t *testing.T) {
+	t.Helper()
+	w.seedFace(t)
+	if _, err := w.read.ReadModel.ApplyBinLevel(bg, repository.BinLevel{SiteCode: "S1", Bin: "R-01", SKU: "SKU-1", OnHand: 100, Version: 1}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// seedFace is seed without any bin level: the layout, the forward map and the
+// policy are known, but no level of F-01 or R-01 has arrived yet.
+func (w *world) seedFace(t *testing.T) {
 	t.Helper()
 	for _, err := range []error{
 		w.read.SaveZone(bg, repository.Zone{ID: "z-fwd", SiteCode: "S1", ZoneCode: "FWD"}),
@@ -155,9 +169,6 @@ func (w *world) seed(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	}
-	if _, err := w.read.ReadModel.ApplyBinLevel(bg, repository.BinLevel{SiteCode: "S1", Bin: "R-01", SKU: "SKU-1", OnHand: 100, Version: 1}); err != nil {
-		t.Fatal(err)
 	}
 	p, err := policy.New("S1", "SKU-1", 10, 60, 1)
 	if err != nil {
@@ -217,6 +228,14 @@ func (w *world) productMasterConsumer() *kafkaconsumer.Consumer {
 	}
 }
 
+func (w *world) demandConsumer() *kafkaconsumer.Consumer {
+	return &kafkaconsumer.Consumer{
+		Name: "demand", Topic: kafkaconsumer.DemandTopic,
+		Handlers: kafkaconsumer.DemandHandlers(&usecases.ApplyDemand{Intake: w.intake(), Demand: w.demand, Eval: w.eval()}, w.logger()),
+		Logger:   w.logger(), Retry: fastRetry,
+	}
+}
+
 func (w *world) inventoryConsumer() *kafkaconsumer.Consumer {
 	uc := inventoryUseCases(w)
 	return &kafkaconsumer.Consumer{
@@ -244,8 +263,8 @@ func (w *world) layoutConsumer() *kafkaconsumer.Consumer {
 // writer, DeadLetterInvalid, and a Close that works on a never-started reader.
 func assertConstructed(t *testing.T, c *kafkaconsumer.Consumer, topic string, types ...string) {
 	t.Helper()
-	if c.Topic != topic || c.Reader == nil || c.DLQ == nil || !c.DeadLetterInvalid {
-		t.Fatalf("consumer = %+v, want topic %s, a reader, a DLQ writer and DeadLetterInvalid", c, topic)
+	if c.Topic != topic || c.Reader != nil || c.DLQ == nil || !c.DeadLetterInvalid {
+		t.Fatalf("consumer = %+v, want topic %s, NO reader yet (Run builds it after the topic wait, ADR 0017), a DLQ writer and DeadLetterInvalid", c, topic)
 	}
 	if len(c.Handlers) != len(types) {
 		t.Fatalf("%d handlers, want %d", len(c.Handlers), len(types))

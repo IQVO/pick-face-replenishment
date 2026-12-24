@@ -23,11 +23,13 @@ const (
 
 // binStockLevelChangedData mirrors the pinned BinStockLevelChanged v1 payload
 // (restated here, never imported). `reason` and `occurred_at` are ignored: the
-// levels are absolute and versioned.
+// levels are absolute and versioned, so a RESYNC is applied like any other
+// reason. `owner_ref` is optional and absent for fleet-owned stock (ADR 0016).
 type binStockLevelChangedData struct {
 	SiteCode string `json:"site_code"`
 	Bin      string `json:"bin"`
 	SKU      string `json:"sku"`
+	OwnerRef string `json:"owner_ref"`
 	OnHand   int64  `json:"on_hand"`
 	Reserved int64  `json:"reserved"`
 	Version  int64  `json:"version"`
@@ -58,7 +60,8 @@ func InventoryHandlers(level *usecases.ApplyBinLevel, relocation *usecases.Apply
 			}
 			return apply(ctx, logger, e, func() (usecases.Outcome, error) {
 				return level.Handle(ctx, e.ID(), usecases.BinLevelChange{
-					SiteCode: d.SiteCode, Bin: d.Bin, SKU: d.SKU, OnHand: d.OnHand, Reserved: d.Reserved, Version: d.Version,
+					SiteCode: d.SiteCode, Bin: d.Bin, SKU: d.SKU, OwnerRef: d.OwnerRef,
+					OnHand: d.OnHand, Reserved: d.Reserved, Version: d.Version,
 				})
 			})
 		},

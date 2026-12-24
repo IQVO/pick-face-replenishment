@@ -122,6 +122,11 @@ paths:
         SKU's active CASE pack level (units per case) in the local copy of
         product-master's pack levels, and re-derived when that level is superseded;
         a SKU with no active CASE level is a 422 `no-active-case-level`.
+        With `kind: DEMAND_COVER` (ADR 0015) the body carries no `minQty`, `maxQty`
+        or `multiple`: the policy holds `targetDaysOfCover` (default 3) and
+        `demandWindowDays` (default 7) and sizes requests from the site and SKU's
+        rolling demand rate instead of explicit bounds. A redeclaration replaces
+        the rule wholesale, whatever kind the current policy is.
         Publishes `ReplenishmentPolicyDeclared` on the analytics topic. The
         response carries the new version as `ETag`.
       tags: [Policies]
@@ -133,10 +138,19 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/DeclarePolicyRequest"
-            example:
-              minQty: 10
-              maxQty: 60
-              multiple: 6
+            examples:
+              minMax:
+                summary: The explicit min/max rule.
+                value:
+                  minQty: 10
+                  maxQty: 60
+                  multiple: 6
+              demandCover:
+                summary: "The demand-cover rule (ADR 0015): no bounds, cover parameters."
+                value:
+                  kind: DEMAND_COVER
+                  targetDaysOfCover: 3
+                  demandWindowDays: 7
       responses:
         "200":
           description: The policy is declared (created at version 1, or replaced).
@@ -149,16 +163,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Policy"
-              example:
-                siteId: SITE-1
-                sku: SKU-1
-                minQty: 10
-                maxQty: 60
-                multiple: 6
-                source: DECLARED
-                stale: false
-                version: 1
-                declaredAt: "2026-10-17T09:00:00Z"
+              examples:
+                minMax:
+                  summary: The explicit min/max rule.
+                  value:
+                    siteId: SITE-1
+                    sku: SKU-1
+                    minQty: 10
+                    maxQty: 60
+                    multiple: 6
+                    source: DECLARED
+                    stale: false
+                    version: 1
+                    declaredAt: "2026-10-17T09:00:00Z"
+                demandCover:
+                  summary: The demand-cover rule (ADR 0015); the MIN_MAX fields are the sentinels 0/1/1.
+                  value:
+                    siteId: SITE-1
+                    sku: SKU-1
+                    minQty: 0
+                    maxQty: 1
+                    multiple: 1
+                    source: DECLARED
+                    stale: false
+                    kind: DEMAND_COVER
+                    targetDaysOfCover: 3
+                    demandWindowDays: 7
+                    version: 1
+                    declaredAt: "2026-11-28T09:00:00Z"
         "400":
           $ref: "#/components/responses/BadRequest"
         "409":
@@ -1073,18 +1105,44 @@ components:
     DeclarePolicyRequest:
       type: object
       additionalProperties: false
-      required: [minQty, maxQty]
+      description: >-
+        A MIN_MAX declaration (the default) requires `minQty` and `maxQty` and
+        no `kind`. A DEMAND_COVER declaration (ADR 0015) requires `kind` and
+        carries no `minQty`, `maxQty` or `multiple`.
       properties:
+        kind:
+          type: string
+          enum: [MIN_MAX, DEMAND_COVER]
+          default: MIN_MAX
+          description: >-
+            The policy's rule (ADR 0015). MIN_MAX is the explicit bounds rule;
+            DEMAND_COVER sizes requests from the site and SKU's demand rate.
+        targetDaysOfCover:
+          type: integer
+          format: int64
+          minimum: 1
+          default: 3
+          description: >-
+            DEMAND_COVER parameter: days of forward cover to hold at the pick
+            face. Absent on a MIN_MAX declaration; defaults to 3.
+        demandWindowDays:
+          type: integer
+          format: int64
+          minimum: 1
+          default: 7
+          description: >-
+            DEMAND_COVER parameter: trailing window the demand rate is derived
+            over. Absent on a MIN_MAX declaration; defaults to 7.
         minQty:
           type: integer
           format: int64
           minimum: 0
-          description: Replenish when the projected level is at or below this.
+          description: Replenish when the projected level is at or below this. Required unless `kind` is `DEMAND_COVER`.
         maxQty:
           type: integer
           format: int64
           minimum: 1
-          description: Never fill beyond this; must be greater than `minQty`.
+          description: Never fill beyond this; must be greater than `minQty`. Required unless `kind` is `DEMAND_COVER`.
         multiple:
           type: integer
           format: int64
@@ -1135,6 +1193,9 @@ components:
         multiple: { type: integer, format: int64, minimum: 1 }
         source: { type: string, enum: [DECLARED, PACK_DERIVED], description: "Where `multiple` comes from." }
         stale: { type: boolean, description: "PACK_DERIVED only: the CASE level it was derived from is gone and no other is in force; the last multiple still applies." }
+        kind: { type: string, enum: [MIN_MAX, DEMAND_COVER], description: "The policy's rule (ADR 0015). Absent on a MIN_MAX policy: the response stays byte-identical to before." }
+        targetDaysOfCover: { type: integer, format: int64, minimum: 1, description: "DEMAND_COVER parameter: days of forward cover to hold. Present only when `kind` is DEMAND_COVER." }
+        demandWindowDays: { type: integer, format: int64, minimum: 1, description: "DEMAND_COVER parameter: trailing window the demand rate is derived over. Present only when `kind` is DEMAND_COVER." }
         version: { type: integer, format: int64, minimum: 1, description: "Starts at 1, +1 per accepted change." }
         declaredAt: { type: string, format: date-time }
     PolicyPage:

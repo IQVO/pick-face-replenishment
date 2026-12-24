@@ -6,6 +6,7 @@ import (
 
 	"github.com/claudioed/pick-face-replenishment/internal/application/repository"
 	"github.com/claudioed/pick-face-replenishment/internal/domain/detection"
+	"github.com/claudioed/pick-face-replenishment/internal/domain/policy"
 	"github.com/claudioed/pick-face-replenishment/internal/domain/replenishment"
 	"github.com/claudioed/pick-face-replenishment/internal/domain/shared"
 )
@@ -136,13 +137,21 @@ func viewOf(a Assessment) PickFaceView {
 }
 
 // statusOf follows ADR 0002: NO_POLICY and NO_SOURCE come from the detector,
-// otherwise BELOW_MIN when the projected level is at or below the minimum.
+// otherwise BELOW_MIN when the projected level is at or below the minimum. A
+// DEMAND_COVER face (ADR 0015) is BELOW_MIN when its cover is short of the
+// target: projected * windowDays < targetDays * demand units.
 func statusOf(a Assessment) string {
 	if a.Outcome.Kind == detection.KindNoPolicy {
 		return StatusNoPolicy
 	}
 	if a.Outcome.Kind == detection.KindNoSource {
 		return StatusNoSource
+	}
+	if a.Policy != nil && a.Policy.Kind == policy.KindDemandCover {
+		if a.DemandUnits > 0 && a.Outcome.Projected*a.Policy.DemandWindowDays < a.Policy.TargetDaysOfCover*a.DemandUnits {
+			return StatusBelowMin
+		}
+		return StatusOK
 	}
 	if a.Outcome.Projected <= a.Policy.MinQty {
 		return StatusBelowMin

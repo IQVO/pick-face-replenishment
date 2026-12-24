@@ -120,6 +120,7 @@ every other type ignored, `permissive` is rejected at boot):
 | `warehouse.slotting-optimization.events` | `SlotPlanApproved` (the approved forward map) | `SLOTTING_CONSUMER_GROUP` |
 | `warehouse.facility.events` | `ZoneRegistered`, `LocationSlotRegistered`, `LocationSlotDecommissioned` | `LAYOUT_CONSUMER_GROUP` |
 | `warehouse.product-master.events` | `ProductPackLevelDeclared`, `ProductPackLevelRetired` (ADR 0009) | `PACK_LEVEL_CONSUMER_GROUP` |
+| `warehouse.order-management.events` | `SiteSkuDemandChanged` (the demand projection a DEMAND_COVER policy reads, ADR 0015) | `DEMAND_CONSUMER_GROUP` |
 
 Contracts are pinned in `apis/asyncapi.yaml`.
 
@@ -129,7 +130,7 @@ Contracts are pinned in `apis/asyncapi.yaml`.
 
 Postgres and Kafka are the only runtime (ADR 0006): there is no in-memory
 mode, no consumer that is off and no optional relay. `cmd/api` refuses to
-boot without `DATABASE_URL`, `KAFKA_BROKERS` and all four `*_CONSUMER_GROUP`
+boot without `DATABASE_URL`, `KAFKA_BROKERS` and all five `*_CONSUMER_GROUP`
 variables. The service never creates topics through an admin API: the
 cluster broker auto-creates them on first write. Migrations run at boot.
 
@@ -139,13 +140,13 @@ make local-down    # stop them (the Postgres volume is kept)
 ```
 
 Host ports 5432 and 9092 must be free. **The compose file is not verified
-end to end** (the development host's shared kind cluster holds host port
+end to end** (the development host's shared k3s cluster holds host port
 9092); the proof that the service runs on real Postgres and Kafka is the
 testcontainers end-to-end test in `make integration`, which does not use it.
 Note: the compose `topics` job pre-creates five topics with the broker's
 auto-creation off, and `warehouse.product-master.events` (consumed by the
 pack-level consumer, ADR 0009) is not among them — locally that consumer
-stays idle until the topic exists.
+waits (INFO `consumed topics do not exist yet`) until the topic exists and then joins by itself (ADR 0017).
 
 Or by hand against infrastructure you already have:
 
@@ -353,7 +354,7 @@ and builds it.
 | `make test`, `make bdd`, `make arch-test` | unit, godog features, hexagonal and fleet fitness tests |
 | `make integration` | testcontainers suites (needs Docker), including the end-to-end test that boots `run()` on real Postgres and Kafka |
 | `make run-local` / `make local-down` | the service on a docker-compose Postgres + Kafka / stop them |
-| `make mutation` | gremlins over the four domain packages |
+| `make mutation` | gremlins once per `MUTATION_FAST_PKGS` package (all five domain packages) |
 | `make vuln` | `govulncheck ./...` |
 
 lefthook runs `fmt-check`, `vet` and `lint` on pre-commit and `make check`
@@ -374,8 +375,8 @@ the repository root: the godog suite lives in `features/` and
   end-to-end analytics path (ADR 0008).
 - **Architecture fitness**: `internal/architecture` (`make arch-test`, CI
   `arch-test`).
-- **Mutation**: gremlins over the domain packages — `mutation-fast` on every
-  push/PR, the exhaustive `mutation` run on schedule.
+- **Mutation**: gremlins once per domain package (`MUTATION_FAST_PKGS`) —
+  `mutation-fast` on every push/PR, the exhaustive `mutation` run on schedule.
 - **Web**: the remote has its own vitest suite (CI job `web`).
 
 CI (`.github/workflows/ci.yml`) runs on every push and PR: `lint`,

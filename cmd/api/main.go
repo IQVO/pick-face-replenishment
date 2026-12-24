@@ -23,7 +23,9 @@
 //	PACK_LEVEL_CONSUMER_GROUP REQUIRED. Stable group id of the fourth consumer
 //	                          (product-master's ProductPackLevelDeclared and
 //	                          ProductPackLevelRetired; ADR 0009)
-//	INVENTORY_MODE, SLOTTING_MODE, LAYOUT_MODE, PACK_LEVEL_MODE
+//	DEMAND_CONSUMER_GROUP     REQUIRED. Stable group id of the fifth consumer
+//	                          (order-management's SiteSkuDemandChanged; ADR 0015)
+//	INVENTORY_MODE, SLOTTING_MODE, LAYOUT_MODE, PACK_LEVEL_MODE, DEMAND_MODE
 //	                          kafka (default). permissive is REJECTED at boot:
 //	                          every consumer always runs
 //	OUTBOX_RELAY_INTERVAL     relay poll interval (Go duration or seconds, default 1s)

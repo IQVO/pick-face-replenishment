@@ -47,7 +47,7 @@ analytics topic is read only by this repository's `cmd/pfr-projector` (ADR 0008)
 
 | Full type | Topic | Key | Fields used | Handler |
 | --- | --- | --- | --- | --- |
-| `com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged` | `warehouse.inventory.events` | `<bin>:<sku>` | `site_code`, `bin`, `sku`, `on_hand`, `reserved`, `version` | inventory consumer, `ApplyBinLevel` |
+| `com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged` | `warehouse.inventory.events` | `<bin>:<sku>` | `site_code`, `bin`, `sku`, `owner_ref` (a seller's level, ignored: ADR 0016), `on_hand`, `reserved`, `version` | inventory consumer, `ApplyBinLevel` |
 | `com.warehouse.wms.inventory-storage.stock.StockRelocated` | `warehouse.inventory.events` | `relocation_id` | `relocation_id`, `site_code`, `sku`, `from_bin`, `to_bin`, `quantity`, `reason`, `source_ref` | inventory consumer, `ApplyRelocation` |
 | `com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved` | `warehouse.slotting-optimization.events` | plan id | `plan_id`, `site_id`, `approved_at`, `assignments[{sku, slot}]` | slotting consumer, `ApplyForwardAssignmentMap` |
 | `com.warehouse.wms.facility-layout.zone.ZoneRegistered` | `warehouse.facility.events` | `zoneId` | `zoneId`, `siteCode`, `zoneCode` | layout consumer, `ApplyZone` |

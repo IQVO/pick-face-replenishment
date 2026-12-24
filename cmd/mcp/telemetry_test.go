@@ -1,8 +1,15 @@
 package main
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"go.opentelemetry.io/otel"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+
+	inboundmcp "github.com/claudioed/pick-face-replenishment/internal/adapters/inbound/mcp"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/telemetry"
 )
 
@@ -40,4 +47,16 @@ func TestStartTelemetryFlushesWithoutCollector(t *testing.T) {
 		t.Fatalf("startTelemetry: %v", err)
 	}
 	flush()
+}
+
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	tp := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(tp) })
+	recorder := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	router := newRouter(inboundmcp.Handler(inboundmcp.NewServer(inboundmcp.Deps{})), "pick-face-replenishment-mcp")
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
 }

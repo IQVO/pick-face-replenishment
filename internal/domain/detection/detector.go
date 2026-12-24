@@ -48,6 +48,11 @@ type Input struct {
 	Open *OpenRequest
 	// Reserve is the candidate source bins, in any order.
 	Reserve []ReserveBin
+	// DemandUnits is the net units of demand added for the face's site and
+	// SKU over the DEMAND_COVER policy's demand window ending at the
+	// evaluation instant (its rolling demand rate times the window). Only a
+	// DEMAND_COVER policy reads it; 0 means no demand (ADR 0015).
+	DemandUnits int64
 }
 
 // Kind is the verdict of a detection.
@@ -94,11 +99,12 @@ type Outcome struct {
 //
 // Rules (final): Available = OnHand - Reserved; Projected = Available + the
 // open request quantity (else 0). Without a usable policy the verdict is
-// NoPolicy; with an open request, AlreadyOpen; a request is raised only when
-// Projected <= MinQty. need = MaxQty - Projected, rounded down to a multiple;
-// the source is chosen by src and the quantity capped at its usable stock and
-// rounded down again; a quantity below 1 or no source is NoSource. The
-// priority is URGENT when Available <= 0, else NORMAL.
+// NoPolicy; with an open request, AlreadyOpen. A MIN_MAX policy raises a
+// request only when Projected <= MinQty: need = MaxQty - Projected, rounded
+// down to a multiple; the source is chosen by src and the quantity capped at
+// its usable stock and rounded down again; a quantity below 1 or no source is
+// NoSource. The priority is URGENT when Available <= 0, else NORMAL. A
+// DEMAND_COVER policy runs the cover rules of ADR 0015 (see cover).
 func Detect(in Input, src SourceBinPolicy) Outcome {
 	out := Outcome{Available: in.Face.OnHand - in.Face.Reserved}
 	out.Projected = out.Available
@@ -113,11 +119,68 @@ func Detect(in Input, src SourceBinPolicy) Outcome {
 		out.Kind = KindAlreadyOpen
 		return out
 	}
+	if in.Policy.Kind == policy.KindDemandCover {
+		return cover(in, src, out)
+	}
 	if out.Projected > in.Policy.MinQty {
 		out.Kind = KindHealthy
 		return out
 	}
 	return raise(in, src, out)
+}
+
+// cover is the DEMAND_COVER rule (ADR 0015), all integer arithmetic: the
+// demand rate is DemandUnits / DemandWindowDays units/day, coverDays is
+// Projected / rate, and every comparison cross-multiplies. No demand
+// (DemandUnits <= 0) or a cover at or above the target is Healthy: nothing to
+// replenish. Otherwise shortfall = targetDays * DemandUnits -
+// Projected * windowDays (the units needed to reach target cover), the
+// quantity is its ceiling over the window, capped at the chosen source's
+// usable stock, the request's bounds are the cover equivalents (min 0, max
+// the target-cover units — Projected + quantity never exceeds it), and the
+// priority is URGENT when the face covers at most half the target days.
+func cover(in Input, src SourceBinPolicy, out Outcome) Outcome {
+	p := in.Policy
+	u, w := in.DemandUnits, p.DemandWindowDays
+	if u <= 0 {
+		out.Kind = KindHealthy
+		return out
+	}
+	shortfall := p.TargetDaysOfCover*u - out.Projected*w
+	if shortfall <= 0 {
+		out.Kind = KindHealthy
+		return out
+	}
+	bin, ok := src.Choose(in.Face.ForwardBin, in.Reserve)
+	if !ok {
+		out.Kind = KindNoSource
+		return out
+	}
+	qty := min((shortfall+w-1)/w, bin.Usable())
+	if qty < 1 {
+		out.Kind = KindNoSource
+		return out
+	}
+	out.Kind = KindRaise
+	out.Params = Params{
+		SourceBin:    bin.Bin,
+		SourceUsable: bin.Usable(),
+		Quantity:     qty,
+		Priority:     coverPriority(out.Projected, p.TargetDaysOfCover, u, w),
+		PolicyMin:    0,
+		PolicyMax:    (p.TargetDaysOfCover*u + w - 1) / w,
+	}
+	return out
+}
+
+// coverPriority is the DEMAND_COVER urgency: URGENT when the face covers at
+// most half the target days of cover (2 * Projected * window <= target *
+// demand units), else NORMAL. A face with nothing usable is always URGENT.
+func coverPriority(projected, target, u, w int64) replenishment.Priority {
+	if 2*projected*w <= target*u {
+		return replenishment.PriorityUrgent
+	}
+	return replenishment.PriorityNormal
 }
 
 func raise(in Input, src SourceBinPolicy, out Outcome) Outcome {

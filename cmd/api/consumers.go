@@ -38,13 +38,14 @@ type consumerEnv struct {
 	modeEnv, groupEnv string
 }
 
-// consumerEnvs lists the four consumers (ADR 0003, ADR 0009). The group ids come from
-// the environment, never from a literal.
+// consumerEnvs lists the five consumers (ADR 0003, ADR 0009, ADR 0015). The
+// group ids come from the environment, never from a literal.
 var consumerEnvs = []consumerEnv{
 	{"INVENTORY_MODE", "INVENTORY_CONSUMER_GROUP"},
 	{"SLOTTING_MODE", "SLOTTING_CONSUMER_GROUP"},
 	{"LAYOUT_MODE", "LAYOUT_CONSUMER_GROUP"},
 	{"PACK_LEVEL_MODE", "PACK_LEVEL_CONSUMER_GROUP"},
+	{"DEMAND_MODE", "DEMAND_CONSUMER_GROUP"},
 }
 
 // plannedConsumer is a consumer with its resolved group.
@@ -109,15 +110,18 @@ func consumerBuilders(ad adapters, zones usecases.ZoneConfig) map[string]consume
 				Retired:  &usecases.ApplyPackLevelRetired{Intake: intake, PackLevels: ad.packLevels, Derive: derive},
 			}, logger)
 		},
+		"DEMAND_MODE": func(brokers []string, group string, logger *slog.Logger) *inboundkafka.Consumer {
+			return inboundkafka.NewDemandConsumer(brokers, group, &usecases.ApplyDemand{Intake: intake, Demand: ad.demand, Eval: eval}, logger)
+		},
 	}
 }
 
 // startConsumers starts every planned consumer and returns their workers and
-// the func that stops them. The readers dial lazily inside Run, so a broker
-// outage (or a topic that does not exist yet) never blocks boot or crashes the
-// process: the consumer logs and retries, and /readyz reports not-ready only
-// while the broker is unreachable (a missing topic shows as consumer retry
-// logs, never as a readiness failure). Each worker closes its own reader and
+// the func that stops them. The readers are built inside Run, after the topic
+// wait (ADR 0017), so a broker outage (or a topic that does not exist yet)
+// never blocks boot or crashes the process: the consumer waits and logs, and
+// /readyz reports not-ready only while the broker is unreachable (a missing
+// topic is a consumer wait, never a readiness failure). Each worker closes its own reader and
 // dead-letter writer once Run has returned.
 func startConsumers(ad adapters, zones usecases.ZoneConfig, brokers []string, planned []plannedConsumer, logger *slog.Logger) ([]*worker, func()) {
 	builders := consumerBuilders(ad, zones)

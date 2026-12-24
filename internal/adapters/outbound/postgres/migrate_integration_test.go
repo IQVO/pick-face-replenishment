@@ -44,6 +44,7 @@ func TestMigrationsApplyAndRunAgainAsANoOp(t *testing.T) {
 	for _, table := range []string{
 		"policies", "replenishment_requests", "bin_stock_levels", "forward_assignments", "forward_assignment_maps",
 		"zones", "locations", "processed_events", "outbox_events", "idempotency_keys", "pack_levels",
+		"site_sku_demand_lines", "site_sku_demand_history",
 	} {
 		if !strings.Contains(full, "col "+table+".") {
 			t.Fatalf("table %s missing from the migrated schema", table)
@@ -154,5 +155,49 @@ func TestThePackDerivedMigrationIsAdditiveAndKeepsExistingPoliciesDeclared(t *te
 	}
 	if _, err := pool.Exec(context.Background(), `UPDATE policies SET stale = true WHERE site_id = 'S1'`); err == nil {
 		t.Fatal("a DECLARED policy must not be allowed to be stale")
+	}
+}
+
+func TestTheDemandCoverMigrationIsAdditiveAndKeepsExistingPoliciesMinMax(t *testing.T) {
+	url := pgtest.EmptyURL(t)
+	m := migrator(t, url)
+	mustNil(t, m.Migrate(3))
+	before := pgtest.Schema(t, url)
+	pool, err := postgres.NewPool(context.Background(), url)
+	mustNil(t, err)
+	defer pool.Close()
+	_, err = pool.Exec(context.Background(), `INSERT INTO policies (site_id, sku, min_qty, max_qty, multiple, version, declared_at)
+		VALUES ('S1', 'SKU-1', 10, 60, 6, 1, now())`)
+	mustNil(t, err)
+
+	mustNil(t, m.Migrate(4))
+
+	after := pgtest.Schema(t, url)
+	for _, line := range strings.Split(strings.TrimSpace(before), "\n") {
+		if !strings.Contains(after, line+"\n") {
+			t.Fatalf("migration 4 changed or removed %q", line)
+		}
+	}
+	for _, table := range []string{"site_sku_demand_lines", "site_sku_demand_history"} {
+		if !strings.Contains(after, "col "+table+".") {
+			t.Fatalf("migration 4 lacks the %s table:\n%s", table, after)
+		}
+	}
+	var kind string
+	var target, window any
+	mustNil(t, pool.QueryRow(context.Background(), `SELECT kind, target_days_of_cover, demand_window_days FROM policies WHERE site_id = 'S1'`).Scan(&kind, &target, &window))
+	if kind != "MIN_MAX" || target != nil || window != nil {
+		t.Fatalf("an existing policy must stay MIN_MAX with no cover parameters, got %s %v %v", kind, target, window)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE policies SET kind = 'MIN_MAX', target_days_of_cover = 3 WHERE site_id = 'S1'`); err == nil {
+		t.Fatal("a MIN_MAX row must not be allowed to carry cover parameters")
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE policies SET kind = 'DEMAND_COVER', target_days_of_cover = 0 WHERE site_id = 'S1'`); err == nil {
+		t.Fatal("a DEMAND_COVER row must not be allowed a zero cover parameter")
+	}
+	if _, err := pool.Exec(context.Background(), `INSERT INTO site_sku_demand_lines
+		(site_code, sku, source_order_id, line_no, demanded_units, state, due_at, assignment_version, last_event_id, last_event_time)
+		VALUES ('S1', 'SKU-1', 'ord-x', 0, 4, 'ACTIVE', now(), 'static-site-v1', 'e-1', now())`); err == nil {
+		t.Fatal("a demand line row must not be allowed a zero line number")
 	}
 }

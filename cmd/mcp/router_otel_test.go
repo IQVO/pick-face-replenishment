@@ -29,6 +29,11 @@ func TestRouterEmitsTheStandardHTTPServerMetrics(t *testing.T) {
 		t.Fatalf("GET /healthz = %d", rec.Code)
 	}
 
+	// /healthz passes through the duration middleware unrecorded (probe
+	// noise), so exercise a real route to see the standard metrics.
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/mcp", nil))
+
 	var collected metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &collected); err != nil {
 		t.Fatalf("Collect: %v", err)
@@ -49,7 +54,7 @@ func TestRouterEmitsTheStandardHTTPServerMetrics(t *testing.T) {
 			}
 		}
 	}
-	if len(routes) != 1 || routes[0] != "/healthz" {
-		t.Fatalf("http.server.request.duration routes = %v, want [/healthz]", routes)
+	if len(routes) != 1 || routes[0] != "/mcp" {
+		t.Fatalf("http.server.request.duration routes = %v, want [/mcp]", routes)
 	}
 }

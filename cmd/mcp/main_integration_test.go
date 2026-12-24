@@ -96,7 +96,7 @@ func TestMCPAgainstPostgresReadsWhatTheAPIWroteAndNeverWrites(t *testing.T) {
 		if err != nil || res.IsError {
 			t.Fatalf("%s: err=%v res=%+v", name, err, res)
 		}
-		return res.StructuredContent.(map[string]any)
+		return plainJSON(res.StructuredContent.(map[string]any))
 	}
 	if p := call("get_policy", map[string]any{"site_id": "SITE-1", "sku": "SKU-1"}); p["max_qty"] != float64(60) {
 		t.Fatalf("policy = %v", p)

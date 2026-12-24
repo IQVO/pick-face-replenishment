@@ -31,8 +31,10 @@ type HandlerFunc func(ctx context.Context, e ce.Event) error
 // dispatches each message on the FULL CloudEvents `type` to its handler. Types
 // it has no handler for are ignored.
 type Consumer struct {
-	Name     string
-	Topic    string
+	Name  string
+	Topic string
+	// Reader, when set, is used as-is (unit tests inject a fake); nil means
+	// Run builds the real reader, after the topic wait (ADR 0017).
 	Reader   Reader
 	Handlers map[string]HandlerFunc
 	Logger   *slog.Logger
@@ -48,24 +50,29 @@ type Consumer struct {
 	// Not-a-CloudEvent and unknown types are still skipped.
 	DeadLetterInvalid bool
 
+	reader lazyReader // builds the real reader after the wait
+	wait   topicWait  // ADR 0017: no group join before the topic exists
+
 	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
 }
 
 // newConsumer builds a Consumer reading topic from brokers under groupID (from
 // an environment variable at the composition root, never a literal).
-// Constructing the reader and the writer does not dial.
+// Nothing dials Kafka and no group joins here: Run builds the reader once the
+// topic exists (ADR 0017). Every New*Consumer constructor goes through here.
 func newConsumer(name string, brokers []string, topic, groupID string, handlers map[string]HandlerFunc, logger *slog.Logger) *Consumer {
 	cfg := readerConfig(brokers, topic, groupID)
-	// kafka-go retries a failing group join, a topic that does not exist yet
-	// (the broker auto-creates topics on first write; a consumed topic exists
-	// once its producer ran, the service never creates it) or an
-	// unreachable broker silently unless it is given an ErrorLogger: surface
-	// every such failure as an ERROR log line, so the retry is visible.
+	// kafka-go retries a failing group join or an unreachable broker silently
+	// unless it is given an ErrorLogger: surface every such failure as an
+	// ERROR log line, so the retry is visible. A topic that does not exist yet
+	// is NOT such a failure: the join succeeds with an empty assignment and
+	// is never rebalanced, which is why Run waits for the topic first.
 	cfg.ErrorLogger = readerErrorLogger(defaultLogger(logger), name, topic)
 	return &Consumer{
 		Name:              name,
 		Topic:             topic,
-		Reader:            kafkago.NewReader(cfg),
+		reader:            lazyReader{cfg: cfg},
+		wait:              newTopicWait(brokers, []string{topic}, logger),
 		Handlers:          handlers,
 		Logger:            defaultLogger(logger),
 		DLQ:               newDLQWriter(brokers),
@@ -76,10 +83,14 @@ func newConsumer(name string, brokers []string, topic, groupID string, handlers 
 // Run consumes until ctx is cancelled or the reader fails. A message's offset
 // is committed only after HandleMessage returned nil; a transient failure
 // retries the SAME message with capped exponential backoff, up to
-// maxHandlerAttempts, then dead-letters it.
+// maxHandlerAttempts, then dead-letters it. It first waits for the topic to
+// exist (ADR 0017), then builds the reader and joins.
 func (c *Consumer) Run(ctx context.Context) error {
+	if err := c.wait.await(ctx); err != nil {
+		return err
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: c.reader.open(c.Reader),
 		handle: func(ctx context.Context, msg kafkago.Message) error { return c.HandleMessage(ctx, msg.Value) },
 		logger: defaultLogger(c.Logger),
 		name:   c.Name,
@@ -95,9 +106,10 @@ func (c *Consumer) Run(ctx context.Context) error {
 	return loop.run(ctx)
 }
 
-// Close releases the reader and the dead-letter writer.
+// Close releases the reader (the injected one, or the one Run built; none
+// before Run) and the dead-letter writer.
 func (c *Consumer) Close() error {
-	err := c.Reader.Close()
+	err := c.reader.close(c.Reader)
 	if c.DLQ != nil {
 		err = errors.Join(err, c.DLQ.Close())
 	}
@@ -114,7 +126,7 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "consumer", c.Name, "topic", c.Topic, "error", err)
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "consumer", c.Name, "topic", c.Topic, "error", sanitizeErr(err))
 		return nil
 	}
 	handle, ok := c.Handlers[e.Type()]
@@ -126,10 +138,10 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 		return err
 	}
 	if c.DeadLetterInvalid && c.DLQ != nil {
-		logger.WarnContext(ctx, "dead-lettering an event that can never be applied", "consumer", c.Name, "type", e.Type(), "event_id", e.ID(), "error", err)
+		logger.WarnContext(ctx, "dead-lettering an event that can never be applied", "consumer", c.Name, "type", logSafe(e.Type()), "event_id", logSafe(e.ID()), "error", sanitizeErr(err))
 		return fmt.Errorf("%w: %w", errPoison, err)
 	}
-	logger.WarnContext(ctx, "skipping an event that can never be applied", "consumer", c.Name, "type", e.Type(), "event_id", e.ID(), "error", err)
+	logger.WarnContext(ctx, "skipping an event that can never be applied", "consumer", c.Name, "type", logSafe(e.Type()), "event_id", logSafe(e.ID()), "error", sanitizeErr(err))
 	return nil
 }
 
@@ -144,7 +156,7 @@ func decodeData[T any](e ce.Event) (T, error) {
 
 // logOutcome records what a consumer use case did.
 func logOutcome(ctx context.Context, logger *slog.Logger, e ce.Event, outcome usecases.Outcome) {
-	logger.InfoContext(ctx, "event processed", "type", e.Type(), "event_id", e.ID(), "subject", e.Subject(), "outcome", string(outcome))
+	logger.InfoContext(ctx, "event processed", "type", logSafe(e.Type()), "event_id", logSafe(e.ID()), "subject", logSafe(e.Subject()), "outcome", logSafe(string(outcome)))
 }
 
 // apply is the tail every handler shares: it runs the use case on the decoded

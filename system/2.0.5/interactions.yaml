@@ -1,0 +1,402 @@
+# pick-face-replenishment 2.0.5 (v2.0.5, 1c14320) - System Assets & Interaction Standard v0.4
+# Interactions of pick-face-replenishment (STANDARD.md Part B): every call this
+# context MAKES (technology + operation + business) and every event it consumes
+# (subscriptions).
+#
+# Outbound rest / mcp / a2a interactions: NONE, by Hard rule 6 of the repo guide
+# (no live lookups of sibling contexts, REST or MCP): cross-context facts arrive
+# only as events (see subscriptions). The only invocation technology this
+# context uses is event.publish, through the transactional outbox drained by
+# the cmd/api relay. The MCP tools and A2A skills of this context are read-only
+# and run no use case that publishes. There is no scheduler: EvaluateSite is
+# reached through REST only.
+apiVersion: warehouse/interactions/v1
+application: application.yaml
+
+interactions:
+
+  # --- RaiseManualRequest
+  - id: raise-manual-request-publish-replenishment-requested
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.request
+      process: manual-replenishment
+      useCase: RaiseManualRequest
+      triggers:
+        - { kind: api, via: rest, ref: requestReplenishment, actor: human:replenishment-operator }
+      purpose: Ask the floor to move stock from a reserve bin to a forward pick face on an operator's request.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: raise-manual-request-publish-replenishment-requested-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.request
+      process: manual-replenishment
+      useCase: RaiseManualRequest
+      triggers:
+        - { kind: api, via: rest, ref: requestReplenishment, actor: human:replenishment-operator }
+      purpose: Analytics copy of ReplenishmentRequested for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- EvaluateSite
+  - id: evaluate-site-publish-replenishment-requested
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCase: EvaluateSite
+      triggers:
+        - { kind: api, via: rest, ref: evaluateSite, actor: human:replenishment-operator }
+      purpose: Raise a request for every pick face of the site found at or below its policy minimum.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: evaluate-site-publish-replenishment-requested-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCase: EvaluateSite
+      triggers:
+        - { kind: api, via: rest, ref: evaluateSite, actor: human:replenishment-operator }
+      purpose: Analytics copy of ReplenishmentRequested for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyBinLevel
+  - id: apply-bin-level-publish-replenishment-requested
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCase: ApplyBinLevel
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged, actor: system }
+      purpose: Raise a request when a changed bin level leaves its pick face at or below the policy minimum.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-bin-level-publish-replenishment-requested-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCase: ApplyBinLevel
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged, actor: system }
+      purpose: Analytics copy of ReplenishmentRequested for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyForwardAssignmentMap
+  - id: apply-forward-assignment-map-publish-replenishment-requested
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.detection
+      process: forward-assignment-sync
+      useCase: ApplyForwardAssignmentMap
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved, actor: system }
+      purpose: Raise a request for a pick face that is new or moved in the approved forward-slot map and runs low.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-forward-assignment-map-publish-replenishment-requested-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested }
+    business:
+      capability: replenishment.detection
+      process: forward-assignment-sync
+      useCase: ApplyForwardAssignmentMap
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved, actor: system }
+      purpose: Analytics copy of ReplenishmentRequested for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-forward-assignment-map-publish-replenishment-cancelled
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled }
+    business:
+      capability: replenishment.detection
+      process: forward-assignment-sync
+      useCase: ApplyForwardAssignmentMap
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved, actor: system }
+      purpose: Close open requests whose forward bin no longer holds their SKU in the approved map (reason ASSIGNMENT_CHANGED).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-forward-assignment-map-publish-replenishment-cancelled-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled }
+    business:
+      capability: replenishment.detection
+      process: forward-assignment-sync
+      useCase: ApplyForwardAssignmentMap
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved, actor: system }
+      purpose: Analytics copy of ReplenishmentCancelled for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyRelocation
+  - id: apply-relocation-publish-replenishment-completed
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCompleted }
+    business:
+      capability: replenishment.request
+      process: replenishment-completion
+      useCase: ApplyRelocation
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockRelocated, actor: system }
+      purpose: Close the request when inventory-storage records its REPLENISHMENT relocation, with the quantity actually moved.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-relocation-publish-replenishment-completed-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCompleted }
+    business:
+      capability: replenishment.request
+      process: replenishment-completion
+      useCase: ApplyRelocation
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.StockRelocated, actor: system }
+      purpose: Analytics copy of ReplenishmentCompleted for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- CancelRequest
+  - id: cancel-request-publish-replenishment-cancelled
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled }
+    business:
+      capability: replenishment.request
+      process: replenishment-cancellation
+      useCase: CancelRequest
+      triggers:
+        - { kind: api, via: rest, ref: cancelReplenishment, actor: human:replenishment-operator }
+      purpose: Close an open request on the operator's word (reason OPERATOR).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: cancel-request-publish-replenishment-cancelled-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled }
+    business:
+      capability: replenishment.request
+      process: replenishment-cancellation
+      useCase: CancelRequest
+      triggers:
+        - { kind: api, via: rest, ref: cancelReplenishment, actor: human:replenishment-operator }
+      purpose: Analytics copy of ReplenishmentCancelled for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- RemovePolicy
+  - id: remove-policy-publish-replenishment-cancelled
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled }
+    business:
+      capability: replenishment.policy
+      process: policy-management
+      useCase: RemovePolicy
+      triggers:
+        - { kind: api, via: rest, ref: removePolicy, actor: human:replenishment-planner }
+      purpose: Close every open request of the site and SKU when its policy is removed (reason POLICY_REMOVED).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: remove-policy-publish-replenishment-cancelled-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled }
+    business:
+      capability: replenishment.policy
+      process: policy-management
+      useCase: RemovePolicy
+      triggers:
+        - { kind: api, via: rest, ref: removePolicy, actor: human:replenishment-planner }
+      purpose: Analytics copy of ReplenishmentCancelled for the reports read model and the data platform.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- DeclarePolicy
+  - id: declare-policy-publish-replenishment-policy-declared-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared }
+    business:
+      capability: replenishment.policy
+      process: policy-management
+      useCase: DeclarePolicy
+      triggers:
+        - { kind: api, via: rest, ref: declarePolicy, actor: human:replenishment-planner }
+      purpose: Record that a min/max policy was declared or changed, with its new version.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyPackLevelDeclared
+  - id: apply-pack-level-declared-publish-replenishment-policy-declared-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared }
+    business:
+      capability: replenishment.policy
+      process: pack-derived-policy
+      useCase: ApplyPackLevelDeclared
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.product-master.product.ProductPackLevelDeclared, actor: system }
+      purpose: Record the re-derived multiple of a PACK_DERIVED policy when its CASE pack level is declared or changed.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyPackLevelRetired
+  - id: apply-pack-level-retired-publish-replenishment-policy-declared-analytics
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentAnalytics
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.analytics, type: com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared }
+    business:
+      capability: replenishment.policy
+      process: pack-derived-policy
+      useCase: ApplyPackLevelRetired
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.product-master.product.ProductPackLevelRetired, actor: system }
+      purpose: Record the re-derived multiple of a PACK_DERIVED policy when its CASE pack level is retired and another one applies.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+  - id: consume-inventory-storage-bin-levels-and-relocations
+    operation:
+      asset: inventory-storage/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/inventory-storage.asyncapi.yaml
+      id: consumeInventoryStorageEvents
+      consumerOperation: consumeInventoryStorageEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.inventory.events
+        types:
+          - com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged
+          - com.warehouse.wms.inventory-storage.stock.StockRelocated
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCases: [ApplyBinLevel, ApplyRelocation]
+      purpose: Keep the bin-level copy that detection reads and close a request when its REPLENISHMENT relocation is recorded (ADR 0003).
+  - id: consume-slotting-optimization-slot-plan-events
+    operation:
+      asset: slotting-optimization/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/slotting-optimization.asyncapi.yaml
+      id: receiveSlotPlanEvents
+      consumerOperation: consumeSlottingOptimizationEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.slotting-optimization.events
+        types:
+          - com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved
+    business:
+      capability: replenishment.detection
+      process: forward-assignment-sync
+      useCases: [ApplyForwardAssignmentMap]
+      purpose: Replace the site's forward-slot map wholesale, cancel requests it no longer backs and evaluate new or moved pick faces (ADR 0003, 0005).
+  - id: consume-facility-layout-zone-and-location-events
+    operation:
+      asset: facility-layout/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/facility-layout.asyncapi.yaml
+      id: onFacilityEvent
+      consumerOperation: consumeFacilityLayoutEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.facility.events
+        types:
+          - com.warehouse.wms.facility-layout.zone.ZoneRegistered
+          - com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered
+          - com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCases: [ApplyZone, ApplyLocationRegistered, ApplyLocationDecommissioned]
+      purpose: Keep the zone and location copy that tells reserve bins from pick faces and drops decommissioned slots (ADR 0003).
+  - id: consume-product-master-pack-level-events
+    operation:
+      asset: product-master/asyncapi    # pinned: internal/adapters/inbound/kafka/testdata/product-master.asyncapi.yaml
+      id: receiveProductEvents
+      consumerOperation: applyProductMasterPackLevel   # this repo's apis/asyncapi.yaml
+      event:
+        channel: warehouse.product-master.events
+        types:
+          - com.warehouse.wms.product-master.product.ProductPackLevelDeclared
+          - com.warehouse.wms.product-master.product.ProductPackLevelRetired
+    business:
+      capability: replenishment.policy
+      process: pack-derived-policy
+      useCases: [ApplyPackLevelDeclared, ApplyPackLevelRetired]
+      purpose: Keep the packaging view and re-derive the multiple of PACK_DERIVED policies from the SKU's CASE level (ADR 0009).

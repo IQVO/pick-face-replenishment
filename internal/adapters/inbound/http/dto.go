@@ -5,11 +5,14 @@ import (
 
 	"github.com/claudioed/pick-face-replenishment/internal/application/repository"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
+	"github.com/claudioed/pick-face-replenishment/internal/domain/policy"
 	"github.com/claudioed/pick-face-replenishment/internal/domain/replenishment"
 )
 
 // declarePolicyBody is the body of PUT /policies/{siteId}/{sku}. minQty and
-// maxQty are pointers so a missing field is told from a zero.
+// maxQty are pointers so a missing field is told from a zero; the DEMAND_COVER
+// fields are optional (omitempty): kind defaults to MIN_MAX, the cover
+// parameters to their ADR 0015 defaults (3 and 7 days).
 type declarePolicyBody struct {
 	MinQty   *int64 `json:"minQty"`
 	MaxQty   *int64 `json:"maxQty"`
@@ -17,6 +20,13 @@ type declarePolicyBody struct {
 	// Source is DECLARED (default) or PACK_DERIVED; PACK_DERIVED takes the
 	// multiple from the SKU's active CASE level and rejects a multiple.
 	Source string `json:"source"`
+	// Kind is MIN_MAX (default) or DEMAND_COVER (ADR 0015).
+	Kind string `json:"kind,omitempty"`
+	// TargetDaysOfCover and DemandWindowDays are the DEMAND_COVER parameters;
+	// omitted on a MIN_MAX declaration and defaulted when kind is
+	// DEMAND_COVER and they are absent (3 and 7 days).
+	TargetDaysOfCover *int64 `json:"targetDaysOfCover,omitempty"`
+	DemandWindowDays  *int64 `json:"demandWindowDays,omitempty"`
 }
 
 // requestReplenishmentBody is the body of POST /replenishments.
@@ -27,15 +37,21 @@ type requestReplenishmentBody struct {
 }
 
 type policyDTO struct {
-	SiteID     string    `json:"siteId"`
-	SKU        string    `json:"sku"`
-	MinQty     int64     `json:"minQty"`
-	MaxQty     int64     `json:"maxQty"`
-	Multiple   int64     `json:"multiple"`
-	Source     string    `json:"source"`
-	Stale      bool      `json:"stale"`
-	Version    int64     `json:"version"`
-	DeclaredAt time.Time `json:"declaredAt"`
+	SiteID   string `json:"siteId"`
+	SKU      string `json:"sku"`
+	MinQty   int64  `json:"minQty"`
+	MaxQty   int64  `json:"maxQty"`
+	Multiple int64  `json:"multiple"`
+	Source   string `json:"source"`
+	Stale    bool   `json:"stale"`
+	// Kind, TargetDaysOfCover and DemandWindowDays are present only on a
+	// DEMAND_COVER policy (ADR 0015); a MIN_MAX policy's DTO stays
+	// byte-identical to before.
+	Kind              string    `json:"kind,omitempty"`
+	TargetDaysOfCover int64     `json:"targetDaysOfCover,omitempty"`
+	DemandWindowDays  int64     `json:"demandWindowDays,omitempty"`
+	Version           int64     `json:"version"`
+	DeclaredAt        time.Time `json:"declaredAt"`
 }
 
 type policyPageDTO struct {
@@ -45,10 +61,16 @@ type policyPageDTO struct {
 
 func toPolicy(rec repository.PolicyRecord) policyDTO {
 	p := rec.Policy
-	return policyDTO{
+	dto := policyDTO{
 		SiteID: p.SiteID, SKU: p.SKU, MinQty: p.MinQty, MaxQty: p.MaxQty,
 		Multiple: p.Multiple, Source: string(p.Source), Stale: p.Stale, Version: p.Version, DeclaredAt: rec.DeclaredAt.UTC(),
 	}
+	if p.Kind == policy.KindDemandCover {
+		dto.Kind = string(p.Kind)
+		dto.TargetDaysOfCover = p.TargetDaysOfCover
+		dto.DemandWindowDays = p.DemandWindowDays
+	}
+	return dto
 }
 
 func toPolicyPage(page usecases.PolicyPage) policyPageDTO {

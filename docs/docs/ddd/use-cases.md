@@ -29,9 +29,10 @@ transaction. There is **no scheduler and no MCP trigger**: a use case is started
 | 14 | `ApplyZone` | Kafka `ZoneRegistered` | `zones`, `processed_events` | none |
 | 15 | `ApplyLocationRegistered` | Kafka `LocationSlotRegistered` | `locations`, `processed_events` | none |
 | 16 | `ApplyLocationDecommissioned` | Kafka `LocationSlotDecommissioned` | `locations`, `processed_events` | none |
+| 17 | `ApplyDemand` | Kafka `SiteSkuDemandChanged` (ADR 0015) | `site_sku_demand_lines`, `site_sku_demand_history`, `processed_events`, maybe a request | `ReplenishmentRequested` when the face's cover is now short |
 
 Shared building blocks: the `Evaluator` (assess a face read-only, or evaluate it and raise a request) is used by 5, 6, 10,
-11 and 13, so they cannot disagree; `Intake` is the claim-and-apply skeleton of 11 to 16; the `canceller` closes open
+11, 13 and 17, so they cannot disagree; `Intake` is the claim-and-apply skeleton of 11 to 17; the `canceller` closes open
 requests for 2, 7 and 13.
 
 ## Detection rules (used by 5, 6, 10, 11, 13)
@@ -45,6 +46,17 @@ With `available = on_hand - reserved` of the forward bin and `projected = availa
    (`on_hand - reserved`, at least 1), ties to the smallest bin code (`fullest-reserve-bin-v1`); the quantity is capped at
    its usable stock and rounded down again;
 5. no source, or a quantity below 1: `NoSource`; else `Raise` with `URGENT` when `available <= 0`, otherwise `NORMAL`.
+
+Rules 1 to 5 are the `MIN_MAX` kind. The `DEMAND_COVER` kind (ADR 0015) keeps
+the no-policy and already-open rules and replaces the trigger and sizing: with
+the demand rate = net units of demand added over the policy's trailing
+`demandWindowDays`, divided by the window's days (0 means no demand:
+`Healthy`), the face is short when `projected * windowDays < targetDays *
+units`; the quantity is `ceil((targetDays * units - projected * windowDays) /
+windowDays)` (at least 1, capped at the source's usable stock, no multiple
+rounding), the request's bounds are the cover equivalents (min 0, max the
+target-cover units, so `projected + quantity <= max` holds with equality), and
+the priority is `URGENT` when the face covers at most half the target days.
 
 A **pick face** is a forward assignment whose location is not decommissioned and not known to sit outside
 `FORWARD_ZONE_CODES`; a location whose zone has not arrived counts as a pick face. A bin never seen reads as level 0.

@@ -8,7 +8,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Read the replenishment policy of one site and SKU: min_qty, max_qty, multiple, version and declared_at. Read-only; fails with policy-not-found when no policy is declared and invalid-site-id or invalid-sku for a blank id.",
+    "description": "Read the replenishment policy of one site and SKU: kind (MIN_MAX, or DEMAND_COVER with its target_days_of_cover and demand_window_days, ADR 0015), min_qty, max_qty, multiple, version and declared_at. Read-only; fails with policy-not-found when no policy is declared and invalid-site-id or invalid-sku for a blank id.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -34,6 +34,12 @@
         "declared_at": {
           "type": "string"
         },
+        "demand_window_days": {
+          "type": "integer"
+        },
+        "kind": {
+          "type": "string"
+        },
         "max_qty": {
           "type": "integer"
         },
@@ -54,6 +60,9 @@
         },
         "stale": {
           "type": "boolean"
+        },
+        "target_days_of_cover": {
+          "type": "integer"
         },
         "version": {
           "type": "integer"
@@ -315,6 +324,12 @@
               "declared_at": {
                 "type": "string"
               },
+              "demand_window_days": {
+                "type": "integer"
+              },
+              "kind": {
+                "type": "string"
+              },
               "max_qty": {
                 "type": "integer"
               },
@@ -335,6 +350,9 @@
               },
               "stale": {
                 "type": "boolean"
+              },
+              "target_days_of_cover": {
+                "type": "integer"
               },
               "version": {
                 "type": "integer"
