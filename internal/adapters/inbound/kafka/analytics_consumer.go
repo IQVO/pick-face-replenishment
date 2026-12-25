@@ -176,7 +176,7 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Messa
 func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	var d analyticsData
 	if err := evt.DataAs(&d); err != nil {
-		return report.Event{}, fmt.Errorf("decode %s data: %w", kind, err)
+		return report.Event{}, fmt.Errorf("decode %s data: %w", kind, decodeFailure[analyticsData](evt))
 	}
 	e := report.Event{Kind: kind, EventID: evt.ID(), At: evt.Time().UTC(), SiteID: d.SiteID, SKU: d.SKU}
 	switch kind {
@@ -216,6 +216,7 @@ func (c *AnalyticsConsumer) now() time.Time {
 
 // skipped logs a skipped non-CloudEvents message, sampled.
 func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, cause error) {
+	failSpan(ctx, cause)
 	c.skipsOnce.Do(func() { c.skips = &skipSampler{every: skipWarnEvery, now: c.now} })
 	if emit, suppressed := c.skips.allow(); emit {
 		defaultLogger(c.Logger).WarnContext(ctx, "analytics: skipping message that is not a CloudEvents 1.0 event (further skips are counted, not logged, until the next interval)",
@@ -228,6 +229,7 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 // is returned (transient: the loop retries the message) so a poison message is
 // never lost.
 func (c *AnalyticsConsumer) deadLetter(ctx context.Context, msg kafkago.Message, cause error) error {
+	failSpan(ctx, cause)
 	defaultLogger(c.Logger).ErrorContext(ctx, "analytics: dead-lettering a message that can never be projected",
 		"error", sanitizeErr(cause), "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
 	if err := publishDeadLetter(ctx, c.DLQ, c.DLQTopic, msg, cause); err != nil {
