@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/application/ports"
 )
 
@@ -62,7 +63,7 @@ func startTelemetry(logger *slog.Logger, cfg telemetryEnv) (func(), error) {
 		flushCtx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
 		defer cancel()
 		if err := shutdown(flushCtx); err != nil {
-			logger.Warn("telemetry flush failed on shutdown", "error", err)
+			logger.Warn("telemetry flush failed on shutdown", "error", errdesc.Describe(err))
 		}
 	}, nil
 }
@@ -74,7 +75,7 @@ func startTelemetry(logger *slog.Logger, cfg telemetryEnv) (func(), error) {
 func replenishmentMetrics(logger *slog.Logger) ports.ReplenishmentMetrics {
 	m, err := telemetry.NewReplenishmentMetrics()
 	if err != nil {
-		logger.Warn("replenishment metrics unavailable; the service will run without replenishment.request.raised", "error", err)
+		logger.Warn("replenishment metrics unavailable; the service will run without replenishment.request.raised", "error", errdesc.Describe(err))
 		return nil
 	}
 	return m

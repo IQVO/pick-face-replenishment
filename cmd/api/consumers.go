@@ -8,6 +8,7 @@ import (
 	"os"
 
 	inboundkafka "github.com/claudioed/pick-face-replenishment/internal/adapters/inbound/kafka"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
 )
 
@@ -140,12 +141,12 @@ func runConsumer(ctx context.Context, consumer *inboundkafka.Consumer, p planned
 		defer close(w.done)
 		defer func() {
 			if err := consumer.Close(); err != nil {
-				logger.Error("consumer close failed", "consumer", consumer.Name, "error", err)
+				logger.Error("consumer close failed", "consumer", consumer.Name, "error", errdesc.Describe(err))
 			}
 		}()
 		logger.Info("consumer running", "consumer", consumer.Name, "topic", consumer.Topic, "group_id", p.group, "brokers", brokers)
 		if err := consumer.Run(ctx); !errors.Is(err, context.Canceled) {
-			logger.Error("consumer stopped", "consumer", consumer.Name, "error", err)
+			logger.Error("consumer stopped", "consumer", consumer.Name, "error", errdesc.Describe(err))
 		}
 	}()
 	return w

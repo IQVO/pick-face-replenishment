@@ -10,6 +10,7 @@ import (
 
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/pick-face-replenishment/internal/analytics/report"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
 )
 
@@ -36,7 +37,7 @@ func sanitizeErr(err error) string {
 	case errors.Is(err, report.ErrRejected):
 		return "the analytical store rejected the event"
 	default:
-		return logSafe(err.Error())
+		return errdesc.Describe(err)
 	}
 }
 
