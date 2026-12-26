@@ -8,6 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/claudioed/pick-face-replenishment/internal/analytics/report"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 )
 
 // ReportsServer is the inbound HTTP adapter of cmd/pfr-reports: the read-only
@@ -139,6 +140,6 @@ func (s *ReportsServer) handleFreshness(w http.ResponseWriter, r *http.Request) 
 // writeReportStoreError is the 500 for a failed analytical query. The cause is
 // logged, never echoed: it can carry SQL and connection details.
 func writeReportStoreError(w http.ResponseWriter, r *http.Request, err error) {
-	slog.ErrorContext(r.Context(), "report query failed", "error", logSafe(err.Error()), "path", logSafe(r.URL.Path))
+	slog.ErrorContext(r.Context(), "report query failed", "error", errdesc.Describe(err), "path", logSafe(r.URL.Path))
 	writeProblem(w, r, reportStoreError, reportStoreError.detail)
 }

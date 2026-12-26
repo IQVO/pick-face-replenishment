@@ -55,6 +55,7 @@ import (
 
 	inboundhttp "github.com/claudioed/pick-face-replenishment/internal/adapters/inbound/http"
 	outboundkafka "github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/kafka"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 )
 
 // shutdownTimeout bounds the HTTP server's graceful drain.
@@ -67,7 +68,7 @@ const workerDrainTimeout = 10 * time.Second
 func main() {
 	err := run(context.Background())
 	if err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Describe(err))
 		os.Exit(1)
 	}
 }

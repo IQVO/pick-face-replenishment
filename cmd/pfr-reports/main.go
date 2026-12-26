@@ -28,6 +28,7 @@ import (
 	inboundhttp "github.com/claudioed/pick-face-replenishment/internal/adapters/inbound/http"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/bootretry"
 )
 
@@ -37,7 +38,7 @@ var errMissingAnalyticsURL = errors.New("ANALYTICS_DATABASE_URL is required: the
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("pfr-reports exited with error", "error", err)
+		slog.Error("pfr-reports exited with error", "error", errdesc.Describe(err))
 		os.Exit(1)
 	}
 }

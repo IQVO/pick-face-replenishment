@@ -49,6 +49,7 @@ import (
 	inbounda2a "github.com/claudioed/pick-face-replenishment/internal/adapters/inbound/a2a"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/postgres"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
 	"github.com/claudioed/pick-face-replenishment/internal/bootretry"
 )
@@ -106,7 +107,7 @@ func loadBootConfig() (bootConfig, error) {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("a2a server exited with error", "error", err)
+		slog.Error("a2a server exited with error", "error", errdesc.Describe(err))
 		os.Exit(1)
 	}
 }
