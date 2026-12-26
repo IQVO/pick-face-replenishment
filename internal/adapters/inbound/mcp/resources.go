@@ -33,7 +33,7 @@ func (d Deps) registerResources(server *mcp.Server) {
 		}
 		rec, err := d.GetPolicy.Handle(ctx, siteID, sku)
 		if err != nil {
-			return nil, mapError(err)
+			return nil, mapError(ctx, err)
 		}
 		body, err := json.Marshal(toPolicy(rec))
 		if err != nil {

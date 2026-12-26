@@ -126,6 +126,7 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
+		failSpan(ctx, err)
 		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "consumer", c.Name, "topic", c.Topic, "error", sanitizeErr(err))
 		return nil
 	}
@@ -137,6 +138,7 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 	if !errors.Is(err, errBadPayload) && !errors.Is(err, usecases.ErrInvalidEvent) {
 		return err
 	}
+	failSpan(ctx, err)
 	if c.DeadLetterInvalid && c.DLQ != nil {
 		logger.WarnContext(ctx, "dead-lettering an event that can never be applied", "consumer", c.Name, "type", logSafe(e.Type()), "event_id", logSafe(e.ID()), "error", sanitizeErr(err))
 		return fmt.Errorf("%w: %w", errPoison, err)
@@ -149,7 +151,7 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 func decodeData[T any](e ce.Event) (T, error) {
 	var v T
 	if err := e.DataAs(&v); err != nil {
-		return v, fmt.Errorf("%w: %w", errBadPayload, err)
+		return v, decodeFailure[T](e)
 	}
 	return v, nil
 }

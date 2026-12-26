@@ -160,7 +160,7 @@ func (l *consumeLoop) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := l.handleWithDeadLetter(ctx, policy, sleep, msg); err != nil {
+		if err := l.process(ctx, policy, sleep, msg); err != nil {
 			return err
 		}
 		// Commit ONLY now. A commit that fails is retried too: the work is
@@ -172,6 +172,13 @@ func (l *consumeLoop) run(ctx context.Context) error {
 			return err
 		}
 	}
+}
+
+// process handles msg inside its consumer span.
+func (l *consumeLoop) process(ctx context.Context, p RetryPolicy, sleep sleepFunc, msg kafkago.Message) error {
+	ctx, span := startConsumeSpan(ctx, msg)
+	defer span.End()
+	return l.handleWithDeadLetter(ctx, p, sleep, msg)
 }
 
 // handleWithDeadLetter retries l.handle on msg with capped backoff, exactly
@@ -197,6 +204,7 @@ func (l *consumeLoop) handleWithDeadLetter(ctx context.Context, p RetryPolicy, s
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		failSpan(ctx, err)
 		if errors.Is(err, errPoison) {
 			l.logger.ErrorContext(ctx, l.name+" message can never be applied; dead-lettering it without retry",
 				"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset)
@@ -237,6 +245,7 @@ func (l *consumeLoop) retryUntilOK(ctx context.Context, p RetryPolicy, sleep sle
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		failSpan(ctx, err)
 		l.logger.ErrorContext(ctx, l.name+" "+what+" failed; retrying the same message",
 			"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset,
 			"attempt", attempt, "retry_in", delay)

@@ -44,16 +44,23 @@ their `http_server_request_duration_seconds` and Go runtime panels now fill was 
 
 ## Traces
 
-`cmd/api`, `cmd/pfr-reports`, `cmd/mcp` and `cmd/a2a` create one server span per request (`otelchi`), named after the chi
-route pattern, so there is one span name per route and not one per site id. `cmd/pfr-projector` has no HTTP API and
-creates no spans of its own.
+([ADR 0018](/docs/adr/0018-fleet-observability-standard-v2))
 
-The outbox stores a `traceparent` (and `tracestate`, `baggage` when present) in the `headers` of each row that is written
-while the request context carries a span (`traceHeaders` in `internal/adapters/outbound/postgres/outbox_repository.go`),
-and the relay copies it onto the Kafka message. `telemetry.Setup` installs the W3C propagator that code reads, so the
-headers are stored for writes that arrive over the REST API. Rows raised by an event consumer carry no `traceparent`: the
-Kafka consumers do not extract a trace context from the incoming message (not evidenced in
-`internal/adapters/inbound/kafka`).
+| Span | Where |
+| --- | --- |
+| server span per request, named after the chi route pattern | `cmd/api`, `cmd/pfr-reports`, `cmd/mcp`, `cmd/a2a` (not for `/healthz`, `/readyz`) |
+| `kafka.consume <topic>` per message, child of the producer context | the five consumers of `cmd/api`, `cmd/pfr-projector` |
+| `kafka.publish <topic>` per message | the outbox relay and every dead-letter publish |
+| `mcp.tool <name>`, `mcp.resource read` | `cmd/mcp` |
+| `a2a.skill <id>` (`unknown` for a client-chosen id) | `cmd/a2a` |
+| Postgres query spans and pool statistics (`otelpgx`) | every pool; no bound values, the SQLSTATE and never the error text |
+
+The outbox stores a `traceparent` (and `tracestate`, `baggage` when present) in the `headers` of each row written while
+the context carries a span, from a request or a consumed message. The relay starts the publish span as its child and
+sends that span's `traceparent`; a row without one is relayed unchanged.
+
+In logs and spans, a payload that does not decode names only the field and type, and validation, envelope and Postgres
+errors carry a fixed reason. The dead letter's `x-dlq-error` header keeps the validation cause.
 
 ## Logs
 
@@ -104,7 +111,7 @@ line can be joined to its trace; records written without one (boot, shutdown, wo
 
 | Level | `msg` | Attributes | Meaning |
 | --- | --- | --- | --- |
-| INFO, WARN (4xx), ERROR (5xx) | `http request` | `method`, `route` (the chi pattern), `status`, `duration_ms`, `bytes`, `request_id`, plus `trace_id`, `span_id` | one record per request on `cmd/api` and `cmd/pfr-reports`; `/healthz` and `/readyz` are not logged |
+| INFO, WARN (4xx), ERROR (5xx) | `http request` | `method`, `route` (the chi pattern), `status`, `duration_ms`, `bytes`, `request_id`, plus `trace_id`, `span_id` | one record per request on `cmd/api`, `cmd/pfr-reports`, `cmd/mcp` and `cmd/a2a`; `/healthz` and `/readyz` are not logged |
 | ERROR | `request failed` | `error`, `method`, `path` | an unmapped error became a 500 `internal-error` (the response never carries the internal message) |
 | ERROR | `handler panicked` | `panic`, `method`, `path` | a recovered panic became a 500 |
 | WARN | `idempotency: answer not stored` | `error` | a 4xx answer could not be stored for replay; it was still sent |
