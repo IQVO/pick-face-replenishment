@@ -51,6 +51,17 @@ type ReplenishmentRequested struct {
 // EventName returns "ReplenishmentRequested".
 func (ReplenishmentRequested) EventName() string { return "ReplenishmentRequested" }
 
+// ReplenishmentPriorityRaised is raised by RaisePriority: the open request is
+// now more urgent than ReplenishmentRequested said.
+type ReplenishmentPriorityRaised struct {
+	Header
+	SKU      string
+	Priority Priority
+}
+
+// EventName returns "ReplenishmentPriorityRaised".
+func (ReplenishmentPriorityRaised) EventName() string { return "ReplenishmentPriorityRaised" }
+
 // ReplenishmentCompleted is raised by Complete. Quantity is what the
 // relocation moved, which can differ from the quantity requested.
 type ReplenishmentCompleted struct {

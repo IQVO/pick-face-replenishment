@@ -34,6 +34,18 @@ func parseConsumerMode(name, raw string) (string, error) {
 	return "", fmt.Errorf("unknown %s %q (want kafka)", name, raw)
 }
 
+// parseEscalation reads REPLENISHMENT_ESCALATION (ADR 0019): off (default) or
+// on. Anything else is a boot error.
+func parseEscalation(raw string) (bool, error) {
+	switch raw {
+	case "", "off":
+		return false, nil
+	case "on":
+		return true, nil
+	}
+	return false, fmt.Errorf("unknown REPLENISHMENT_ESCALATION %q (want off or on)", raw)
+}
+
 // consumerEnv names the two variables of one consumer.
 type consumerEnv struct {
 	modeEnv, groupEnv string

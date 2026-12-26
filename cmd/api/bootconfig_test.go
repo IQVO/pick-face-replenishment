@@ -55,6 +55,24 @@ func TestLoadBootConfigRefusesEachMissingVariable(t *testing.T) {
 	}
 }
 
+// REPLENISHMENT_ESCALATION is off unless it says on (ADR 0019); a typo is a
+// boot error, never a silent off.
+func TestLoadBootConfigReplenishmentEscalation(t *testing.T) {
+	for raw, want := range map[string]bool{"": false, "off": false, "on": true} {
+		setBootEnv(t)
+		t.Setenv("REPLENISHMENT_ESCALATION", raw)
+		cfg, err := loadBootConfig()
+		if err != nil || cfg.escalation != want {
+			t.Fatalf("REPLENISHMENT_ESCALATION=%q: escalation = %v, err = %v, want %v", raw, cfg.escalation, err, want)
+		}
+	}
+	setBootEnv(t)
+	t.Setenv("REPLENISHMENT_ESCALATION", "true")
+	if _, err := loadBootConfig(); err == nil || !strings.Contains(err.Error(), "REPLENISHMENT_ESCALATION") {
+		t.Fatalf("REPLENISHMENT_ESCALATION=true = %v, want a boot error naming it", err)
+	}
+}
+
 func TestLoadBootConfigRefusesPermissive(t *testing.T) {
 	setBootEnv(t)
 	t.Setenv("SLOTTING_MODE", "permissive")

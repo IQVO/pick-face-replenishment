@@ -133,6 +133,8 @@ type bootConfig struct {
 	migrationsURL string
 	brokers       []string
 	consumers     []plannedConsumer
+	// escalation is REPLENISHMENT_ESCALATION=on (ADR 0019).
+	escalation bool
 }
 
 // loadBootConfig reads and validates the mandatory environment. Every problem
@@ -153,6 +155,10 @@ func loadBootConfig() (bootConfig, error) {
 		errs = append(errs, err)
 	}
 	cfg.consumers = consumers
+	cfg.escalation, err = parseEscalation(os.Getenv("REPLENISHMENT_ESCALATION"))
+	if err != nil {
+		errs = append(errs, err)
+	}
 	if err := errors.Join(errs...); err != nil {
 		return bootConfig{}, fmt.Errorf("invalid configuration: %w", err)
 	}

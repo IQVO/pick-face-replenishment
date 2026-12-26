@@ -71,7 +71,8 @@ func (s *EvaluationSummary) tally(kind detection.Kind, raised *replenishment.Req
 		s.Healthy++
 		return
 	}
-	if kind == detection.KindAlreadyOpen {
+	// An escalated face had its request already: the summary counts it so.
+	if kind == detection.KindAlreadyOpen || kind == detection.KindEscalate {
 		s.AlreadyOpen++
 		return
 	}
