@@ -221,7 +221,7 @@ func toReplenishmentPage(page usecases.RequestPage) replenishmentPageView {
 func (d Deps) listPolicies(ctx context.Context, in listPoliciesInput) (policyPageView, error) {
 	page, err := d.ListPolicies.Handle(ctx, usecases.ListPoliciesQuery{Limit: in.Limit, Cursor: in.Cursor, SiteID: in.SiteID, SKU: in.SKU})
 	if err != nil {
-		return policyPageView{}, mapError(err)
+		return policyPageView{}, mapError(ctx, err)
 	}
 	return toPolicyPage(page), nil
 }
@@ -229,7 +229,7 @@ func (d Deps) listPolicies(ctx context.Context, in listPoliciesInput) (policyPag
 func (d Deps) getPolicy(ctx context.Context, in getPolicyInput) (policyView, error) {
 	rec, err := d.GetPolicy.Handle(ctx, in.SiteID, in.SKU)
 	if err != nil {
-		return policyView{}, mapError(err)
+		return policyView{}, mapError(ctx, err)
 	}
 	return toPolicy(rec), nil
 }
@@ -237,7 +237,7 @@ func (d Deps) getPolicy(ctx context.Context, in getPolicyInput) (policyView, err
 func (d Deps) listPickFaces(ctx context.Context, in listPickFacesInput) (pickFacePageView, error) {
 	page, err := d.ListPickFaces.Handle(ctx, usecases.PickFaceQuery{SiteID: in.SiteID, Status: in.Status, Limit: in.Limit, Cursor: in.Cursor})
 	if err != nil {
-		return pickFacePageView{}, mapError(err)
+		return pickFacePageView{}, mapError(ctx, err)
 	}
 	return toPickFacePage(page), nil
 }
@@ -245,7 +245,7 @@ func (d Deps) listPickFaces(ctx context.Context, in listPickFacesInput) (pickFac
 func (d Deps) listReplenishments(ctx context.Context, in listReplenishmentsInput) (replenishmentPageView, error) {
 	page, err := d.ListRequests.Handle(ctx, usecases.ListRequestsQuery{Limit: in.Limit, Cursor: in.Cursor, SiteID: in.SiteID, SKU: in.SKU, State: in.State})
 	if err != nil {
-		return replenishmentPageView{}, mapError(err)
+		return replenishmentPageView{}, mapError(ctx, err)
 	}
 	return toReplenishmentPage(page), nil
 }
@@ -253,7 +253,7 @@ func (d Deps) listReplenishments(ctx context.Context, in listReplenishmentsInput
 func (d Deps) getReplenishment(ctx context.Context, in getReplenishmentInput) (replenishmentView, error) {
 	r, err := d.GetRequest.Handle(ctx, in.RequestID)
 	if err != nil {
-		return replenishmentView{}, mapError(err)
+		return replenishmentView{}, mapError(ctx, err)
 	}
 	return toReplenishment(r), nil
 }

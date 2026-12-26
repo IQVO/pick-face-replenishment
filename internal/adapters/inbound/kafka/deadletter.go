@@ -95,7 +95,8 @@ func newDLQWriter(brokers []string) DeadLetterWriter {
 // leader yet (writeDLQ). It is only called by the consume loop's
 // handleWithDeadLetter, which never dead-letters a cancelled context.
 func publishDeadLetter(ctx context.Context, w DeadLetterWriter, dlqTopic string, msg kafkago.Message, cause error) error {
-	headers := append([]kafkago.Header{}, msg.Headers...)
+	ctx, span, headers := startDeadLetterSpan(ctx, dlqTopic, msg.Headers)
+	defer span.End()
 	headers = append(headers,
 		kafkago.Header{Key: "x-dlq-source-topic", Value: []byte(msg.Topic)},
 		kafkago.Header{Key: "x-dlq-source-partition", Value: []byte(strconv.Itoa(msg.Partition))},
@@ -103,5 +104,9 @@ func publishDeadLetter(ctx context.Context, w DeadLetterWriter, dlqTopic string,
 		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339))},
 	)
-	return writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})
+	err := writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})
+	if err != nil {
+		failSpan(ctx, err)
+	}
+	return err
 }

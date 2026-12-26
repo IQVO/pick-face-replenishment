@@ -42,6 +42,7 @@ import (
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/events"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/bootretry"
 )
 
@@ -102,7 +103,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("pfr-projector exited with error", "error", err)
+		slog.Error("pfr-projector exited with error", "error", errdesc.Describe(err))
 		os.Exit(1)
 	}
 }
@@ -133,7 +134,7 @@ func run() error {
 		analyticsstore.NewProjection(pool), logger)
 	defer func() {
 		if err := consumer.Close(); err != nil {
-			logger.Error("closing the analytics consumer failed", "error", err)
+			logger.Error("closing the analytics consumer failed", "error", errdesc.Describe(err))
 		}
 	}()
 
@@ -175,7 +176,7 @@ func run() error {
 		// Cancellation is the expected end; anything else deserves a line in
 		// the log even though the process is exiting anyway.
 		if err != nil && !errors.Is(err, context.Canceled) {
-			logger.Warn("analytics consumer returned an error at shutdown", "error", err)
+			logger.Warn("analytics consumer returned an error at shutdown", "error", errdesc.Describe(err))
 		}
 	case <-ctx.Done():
 		logger.Warn("analytics consumer did not stop before the shutdown deadline")

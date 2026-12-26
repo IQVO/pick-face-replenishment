@@ -8,6 +8,7 @@ import (
 
 	outboundkafka "github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/kafka"
 	outboxrelay "github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/outbox"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 )
 
 // worker is a started background loop and the channel closed once it
@@ -39,12 +40,12 @@ func startOutboxRelay(store outboxrelay.Store, brokers []string, logger *slog.Lo
 		defer close(w.done)
 		defer func() {
 			if err := sink.Close(); err != nil {
-				logger.Error("kafka relay sink close failed", "error", err)
+				logger.Error("kafka relay sink close failed", "error", errdesc.Describe(err))
 			}
 		}()
 		logger.Info("outbox relay running", "interval", interval, "max_attempts", maxAttempts, "brokers", brokers)
 		if err := relay.Run(ctx); !errors.Is(err, context.Canceled) {
-			logger.Error("outbox relay stopped", "error", err)
+			logger.Error("outbox relay stopped", "error", errdesc.Describe(err))
 		}
 	}()
 	return w, stop, nil

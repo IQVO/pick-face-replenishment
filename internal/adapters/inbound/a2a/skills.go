@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
 )
 
@@ -68,20 +69,30 @@ type replenishmentLookupArgs struct {
 // skill run is exactly one request mapped to one answer.
 func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, problem := parseSkillRequest(ec)
+	skill := spanSkill(req.Skill)
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+skill)
+	defer span.End()
+	span.SetAttributes(attribute.String("a2a.skill", skill))
 	if problem != nil {
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
-	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
-
 	dto, problem := run(ctx, deps, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		// The title only: the detail can quote the caller's text.
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: dto}, dto.Summary())
+}
+
+// spanSkill keeps client-chosen skill ids out of span names.
+func spanSkill(id string) string {
+	if id == skillPickFaceStatus || id == skillReplenishmentLookup {
+		return id
+	}
+	return "unknown"
 }
 
 // run dispatches one validated request to its skill.
@@ -181,7 +192,7 @@ func (d Deps) pickFaceStatus(ctx context.Context, rawArgs json.RawMessage) (skil
 	}
 	page, err := d.ListPickFaces.Handle(ctx, usecases.PickFaceQuery{SiteID: args.SiteID, Status: args.Status, Limit: args.Limit, Cursor: args.Cursor})
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err)
+		return skillDTO{}, problemFromUseCase(ctx, err)
 	}
 	out := toPickFacePage(page)
 	return skillDTO{PickFaceStatus: &out, summary: pickFaceSummary(args.SiteID, out)}, nil
@@ -205,7 +216,7 @@ func (d Deps) replenishmentLookup(ctx context.Context, rawArgs json.RawMessage) 
 	}
 	page, err := d.ListRequests.Handle(ctx, usecases.ListRequestsQuery{Limit: args.Limit, Cursor: args.Cursor, SiteID: args.SiteID, SKU: args.SKU, State: args.State})
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err)
+		return skillDTO{}, problemFromUseCase(ctx, err)
 	}
 	out := toReplenishmentPage(page)
 	return skillDTO{Replenishments: &out, summary: replenishmentPageSummary(out)}, nil
@@ -217,7 +228,7 @@ func (d Deps) lookupByID(ctx context.Context, args replenishmentLookupArgs) (ski
 	}
 	req, err := d.GetRequest.Handle(ctx, *args.RequestID)
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err)
+		return skillDTO{}, problemFromUseCase(ctx, err)
 	}
 	out := toReplenishment(req)
 	return skillDTO{Replenishment: &out, summary: replenishmentSummary(out)}, nil
@@ -239,10 +250,10 @@ func firstProblem(ps ...*problem) *problem {
 // RFC 7807-shaped problems; anything unrecognised is an internal failure,
 // still answered as a problem -- status 500, with the cause logged, never
 // sent -- so the calling agent always receives a structured result.
-func problemFromUseCase(err error) *problem {
+func problemFromUseCase(ctx context.Context, err error) *problem {
 	if p, ok := lookupProblem(err); ok {
 		return p
 	}
-	slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "a2a skill failed", "error", errdesc.Describe(err))
 	return newProblem(500, "internal-error", "Internal server error", "the skill failed; see server logs")
 }
