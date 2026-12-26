@@ -40,6 +40,7 @@ import (
 	inboundmcp "github.com/claudioed/pick-face-replenishment/internal/adapters/inbound/mcp"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/postgres"
 	"github.com/claudioed/pick-face-replenishment/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
 	"github.com/claudioed/pick-face-replenishment/internal/bootretry"
 )
@@ -52,7 +53,7 @@ var errNoDatabase = errors.New("DATABASE_URL is required: this context runs on r
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("mcp server exited with error", "error", err)
+		slog.Error("mcp server exited with error", "error", errdesc.Describe(err))
 		os.Exit(1)
 	}
 }

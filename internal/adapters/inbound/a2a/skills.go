@@ -16,6 +16,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 
+	"github.com/claudioed/pick-face-replenishment/internal/application/errdesc"
 	"github.com/claudioed/pick-face-replenishment/internal/application/usecases"
 )
 
@@ -253,6 +254,6 @@ func problemFromUseCase(ctx context.Context, err error) *problem {
 	if p, ok := lookupProblem(err); ok {
 		return p
 	}
-	slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "a2a skill failed", "error", errdesc.Describe(err))
 	return newProblem(500, "internal-error", "Internal server error", "the skill failed; see server logs")
 }
