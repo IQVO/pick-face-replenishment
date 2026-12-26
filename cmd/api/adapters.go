@@ -34,6 +34,8 @@ type adapters struct {
 	uow    ports.UnitOfWork
 	clock  ports.Clock
 	ids    ports.IDGenerator
+	// escalation is REPLENISHMENT_ESCALATION=on (ADR 0019).
+	escalation bool
 	// metrics counts the attempts to raise a request (nil: not instrumented).
 	metrics ports.ReplenishmentMetrics
 	// processed is the consumers' processed-event claim table.
@@ -103,7 +105,7 @@ func (a adapters) evaluator(zones usecases.ZoneConfig) usecases.Evaluator {
 	return usecases.Evaluator{
 		Policies: a.policies, Requests: a.requests, Read: a.read, Events: a.events,
 		Clock: a.clock, IDs: a.ids, Zones: zones, Metrics: a.metrics,
-		Demand: a.demand,
+		Demand: a.demand, Escalation: a.escalation,
 	}
 }
 

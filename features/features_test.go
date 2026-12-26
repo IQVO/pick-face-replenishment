@@ -76,7 +76,7 @@ type app struct {
 }
 
 // wire builds the application over fresh in-memory adapters, as cmd/api does.
-func wire() (app, *memory.EventLog) {
+func wire(escalation bool) (app, *memory.EventLog) {
 	policies, requests, read := memory.NewPolicyRepo(), memory.NewRequestRepo(), memory.NewReadModel()
 	events, processed := memory.NewEventLog(), memory.NewProcessedEventRepo()
 	packLevels := memory.NewPackLevelView()
@@ -86,6 +86,7 @@ func wire() (app, *memory.EventLog) {
 	eval := usecases.Evaluator{
 		Policies: policies, Requests: requests, Read: read, Events: events,
 		Clock: clock, IDs: &sequentialIDs{}, Zones: usecases.DefaultZoneConfig(),
+		Escalation: escalation,
 	}
 	intake := usecases.Intake{UoW: uow, Processed: processed}
 	return app{
@@ -112,9 +113,11 @@ func wire() (app, *memory.EventLog) {
 
 // world is the per-scenario state.
 type world struct {
-	uc  app
-	log *memory.EventLog
-	ctx context.Context
+	uc app
+	// escalation is REPLENISHMENT_ESCALATION=on; off unless a step says so.
+	escalation bool
+	log        *memory.EventLog
+	ctx        context.Context
 
 	err        error
 	errChecked bool
@@ -140,7 +143,7 @@ type world struct {
 }
 
 func (w *world) start() {
-	w.uc, w.log = wire()
+	w.uc, w.log = wire(w.escalation)
 	w.ctx = context.Background()
 	w.err, w.errChecked, w.unchecked, w.outcome = nil, false, nil, ""
 	w.eventSeq, w.planSeq, w.versions, w.redeliver = 0, 0, map[string]int64{}, nil
@@ -196,6 +199,7 @@ func splitList(raw string) []string {
 func InitializeScenario(sc *godog.ScenarioContext) {
 	w := &world{}
 	sc.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) {
+		w.escalation = false
 		w.start()
 		return ctx, nil
 	})

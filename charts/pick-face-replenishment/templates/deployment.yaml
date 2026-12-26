@@ -78,6 +78,10 @@ spec:
             # The relay excludes a row after this many failures (0 = unlimited).
             - name: OUTBOX_MAX_ATTEMPTS
               value: {{ .Values.config.outboxMaxAttempts | quote }}
+            {{- with .Values.config.replenishmentEscalation }}
+            - name: REPLENISHMENT_ESCALATION
+              value: {{ . | quote }}
+            {{- end }}
             {{- with .Values.config.forwardZoneCodes }}
             - name: FORWARD_ZONE_CODES
               value: {{ . | quote }}

@@ -31,6 +31,8 @@
 //	OUTBOX_RELAY_INTERVAL     relay poll interval (Go duration or seconds, default 1s)
 //	OUTBOX_MAX_ATTEMPTS       failures before the relay excludes a row (default 20, 0 = unlimited)
 //	HTTP_ADDR                 listen address (default :8080)
+//	REPLENISHMENT_ESCALATION  off (default) | on: raise an open NORMAL request
+//	                          to URGENT when its pick face empties (ADR 0019)
 //	FORWARD_ZONE_CODES        comma-separated zone codes of forward pick faces (default FWD)
 //	RESERVE_ZONE_CODES        comma-separated zone codes of reserve bins (default RSV)
 //	SHUTDOWN_DRAIN_DELAY      wait after flipping /readyz before closing (default 5s)
@@ -99,6 +101,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 	defer closeAdapters()
+	ad.escalation = cfg.escalation
 	logTopics(logger, cfg.brokers)
 
 	readiness := buildReadiness(ad, outboundkafka.NewBrokerCheck(cfg.brokers).Check)

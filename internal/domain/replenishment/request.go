@@ -135,6 +135,25 @@ func (r *Request) Cancel(reason CancelReason, at time.Time) error {
 	return nil
 }
 
+// RaisePriority makes an open NORMAL request URGENT, because its pick face has
+// emptied since it was planned (ADR 0019), and raises
+// ReplenishmentPriorityRaised. A priority is only ever raised, once.
+func (r *Request) RaisePriority(at time.Time) error {
+	if r.state != StateRequested {
+		return ErrNotOpen
+	}
+	if r.priority == PriorityUrgent {
+		return ErrAlreadyUrgent
+	}
+	if at.IsZero() {
+		return ErrNoTimestamp
+	}
+	r.priority = PriorityUrgent
+	r.version++
+	r.raise(ReplenishmentPriorityRaised{Header: r.header(at), SKU: r.sku, Priority: r.priority})
+	return nil
+}
+
 // DomainEvents returns the facts raised since the aggregate was created, in
 // order, for the outbox. A restored request has none. The slice is a copy.
 func (r *Request) DomainEvents() []Event { return slices.Clone(r.events) }
