@@ -111,6 +111,19 @@ func goldenCases() []goldenCase {
 			},
 		},
 		{
+			name: "ReplenishmentPriorityRaised", id: "7a6b5c4d-3e2f-4a1b-9c8d-7e6f5a4b3c2d",
+			eventType: typePfx + "replenishment.ReplenishmentPriorityRaised", subject: requestID,
+			publish: func(s *events.Sink) error {
+				return s.PublishRequestEvents(context.Background(), replenishment.ReplenishmentPriorityRaised{
+					Header: replenishment.Header{Request: requestID, Site: "WH1", Version: 2, At: at(9, 45)},
+					SKU:    "SKU-1", Priority: replenishment.PriorityUrgent,
+				})
+			},
+			rows: []goldenRow{
+				{events.TopicEvents, "urn:warehouse:pick-face-replenishment:events:ReplenishmentPriorityRaised:v1", "priority_raised.events.golden.json"},
+			},
+		},
+		{
 			name: "ReplenishmentCompleted", id: "0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d",
 			eventType: typePfx + "replenishment.ReplenishmentCompleted", subject: requestID,
 			publish: func(s *events.Sink) error {

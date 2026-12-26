@@ -25,7 +25,8 @@ func (s State) Valid() bool {
 }
 
 // Priority orders requests for the floor: URGENT when the pick face had
-// nothing available (on_hand - reserved <= 0) at detection, else NORMAL.
+// nothing available (on_hand - reserved <= 0) at detection, else NORMAL. An
+// open NORMAL request can be raised to URGENT later (RaisePriority).
 type Priority string
 
 // The priorities of a Request.
@@ -115,6 +116,8 @@ var (
 	ErrNoTimestamp = errors.New("replenishment: a timestamp is required")
 	// ErrInvalidPriority: the priority is neither NORMAL nor URGENT.
 	ErrInvalidPriority = errors.New("replenishment: priority must be NORMAL or URGENT")
+	// ErrAlreadyUrgent: the request is URGENT, so there is nothing to raise.
+	ErrAlreadyUrgent = errors.New("replenishment: request is already URGENT")
 	// ErrInvalidState: a restored state is not a known state.
 	ErrInvalidState = errors.New("replenishment: unknown state")
 	// ErrInvalidCancelReason: the cancel reason is not a known reason.

@@ -40,6 +40,7 @@ or `policy`. The stream column says where the type goes:
 | type | stream | raised when | `data` |
 |---|---|---|---|
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested` | (events + analytics) | detection (or a manual request) opens a request | `{request_id, site_id, sku, forward_bin, source_bin, quantity, priority, policy_min, policy_max, requested_at}` |
+| `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised` | (events only) | the pick face of an open `NORMAL` request empties ([ADR 0019](0019-escalate-an-open-request-when-its-face-empties.md)) | `{request_id, site_id, sku, priority}` |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCompleted` | (events + analytics) | a matching `StockRelocated` closes the request | `{request_id, site_id, sku, forward_bin, source_bin, quantity, completed_at}` |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled` | (events + analytics) | an open request is cancelled | `{request_id, site_id, sku, reason, cancelled_at}` |
 | `com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared` | (analytics) | a min/max policy is declared or changed | `{site_id, sku, min_qty, max_qty, multiple, version, declared_at}` |

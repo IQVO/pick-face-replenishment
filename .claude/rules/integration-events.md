@@ -95,6 +95,7 @@ whose key and `subject` are `<site_id>/<sku>`. `events` is
 | `type` | topic(s) | `subject` | `dataschema` |
 | --- | --- | --- | --- |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested` | `events` + `analytics` | request id | `urn:warehouse:pick-face-replenishment:events:ReplenishmentRequested:v1` (analytics: `...:analytics:...`) |
+| `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised` | `events` only (ADR 0019, `REPLENISHMENT_ESCALATION=on`) | request id | `urn:warehouse:pick-face-replenishment:events:ReplenishmentPriorityRaised:v1` |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCompleted` | `events` + `analytics` | request id | `urn:warehouse:pick-face-replenishment:events:ReplenishmentCompleted:v1` (analytics: `...:analytics:...`) |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled` | `events` + `analytics` | request id | `urn:warehouse:pick-face-replenishment:events:ReplenishmentCancelled:v1` (analytics: `...:analytics:...`) |
 | `com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared` | `analytics` only | `<site_id>/<sku>` | `urn:warehouse:pick-face-replenishment:analytics:ReplenishmentPolicyDeclared:v1` |
@@ -102,6 +103,7 @@ whose key and `subject` are `<site_id>/<sku>`. `events` is
 Payloads (snake_case, optional fields omitted when unset, RFC 3339 UTC times):
 `ReplenishmentRequested` `{request_id, site_id, sku, forward_bin, source_bin,
 quantity, priority, policy_min, policy_max, requested_at}`;
+`ReplenishmentPriorityRaised` `{request_id, site_id, sku, priority}`;
 `ReplenishmentCompleted` `{request_id, site_id, sku, forward_bin, source_bin,
 quantity, completed_at}` (`quantity` is what the relocation moved);
 `ReplenishmentCancelled` `{request_id, site_id, sku, reason, cancelled_at}`;
@@ -168,6 +170,7 @@ and the copies converge (an unseen bin reads as level 0, ADR 0005).
 | `LAYOUT_CONSUMER_GROUP` | none | required: group id of the layout consumer |
 | `DEMAND_MODE` | `kafka` | the demand consumer (`warehouse.order-management.events`) always runs; `permissive` is rejected (ADR 0015) |
 | `DEMAND_CONSUMER_GROUP` | none | required: group id of the demand consumer |
+| `REPLENISHMENT_ESCALATION` | `off` | `on`: raise an open `NORMAL` request to `URGENT` when its pick face empties (ADR 0019) |
 | `RESERVE_ZONE_CODES` / `FORWARD_ZONE_CODES` | `RSV` / `FWD` | zone codes that make a location a reserve bin / a forward pick face |
 
 There is no in-memory runtime: the local copies live in Postgres, so a restart

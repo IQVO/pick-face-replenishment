@@ -33,6 +33,9 @@ type Evaluator struct {
 	// Demand is the site/SKU demand copy a DEMAND_COVER policy derives its
 	// rate from (ADR 0015); nil reads as no demand.
 	Demand ports.DemandView
+	// Escalation raises an open NORMAL request to URGENT when its pick face
+	// empties (ADR 0019, REPLENISHMENT_ESCALATION); off by default.
+	Escalation bool
 }
 
 // Assessment is the read-only result of running the detector on one pick face.
@@ -86,7 +89,9 @@ func (e Evaluator) Assess(ctx context.Context, siteID, bin, sku string) (Assessm
 			return a, err
 		}
 	}
-	a.Outcome = detection.Detect(a.input(), e.source())
+	in := a.input()
+	in.Escalate = e.Escalation
+	a.Outcome = detection.Detect(in, e.source())
 	return a, nil
 }
 
@@ -101,7 +106,7 @@ func (a Assessment) input() detection.Input {
 		DemandUnits: a.DemandUnits,
 	}
 	if a.Open != nil {
-		in.Open = &detection.OpenRequest{Quantity: a.Open.Quantity()}
+		in.Open = &detection.OpenRequest{Quantity: a.Open.Quantity(), Priority: a.Open.Priority()}
 	}
 	return in
 }
@@ -195,17 +200,37 @@ func (e Evaluator) isPickFace(ctx context.Context, bin string) (bool, error) {
 }
 
 // Evaluate assesses the pick face and raises a request when the detector says
-// so. It returns the assessment and the request raised (nil when none).
+// so, or raises the priority of the open one. It returns the assessment and the
+// request raised (nil when none).
 func (e Evaluator) Evaluate(ctx context.Context, siteID, bin, sku string) (Assessment, *replenishment.Request, error) {
 	a, err := e.Assess(ctx, siteID, bin, sku)
 	if err != nil {
 		return a, nil, err
+	}
+	if a.Outcome.Kind == detection.KindEscalate {
+		return a, nil, e.escalate(ctx, a.Open)
 	}
 	if a.Outcome.Kind != detection.KindRaise {
 		return a, nil, nil
 	}
 	req, err := e.raise(ctx, a)
 	return a, req, err
+}
+
+// escalate raises the priority of the open request, saves it guarded by the
+// version it was loaded at and hands the fact to the outbox.
+func (e Evaluator) escalate(ctx context.Context, req *replenishment.Request) error {
+	loaded := req.Version()
+	if err := req.RaisePriority(e.Clock.Now().UTC()); err != nil {
+		return err
+	}
+	if err := e.Requests.Save(ctx, req, loaded); err != nil {
+		return err
+	}
+	if err := e.Events.PublishRequestEvents(ctx, req.DomainEvents()...); err != nil {
+		return fmt.Errorf("enqueue events: %w", err)
+	}
+	return nil
 }
 
 // raise plans the request the detector asked for in a (Kind must be Raise).

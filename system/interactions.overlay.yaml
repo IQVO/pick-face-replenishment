@@ -116,6 +116,72 @@ interactions:
       criticality: best-effort
       onFailure: outbox-retry
 
+  # --- Empty-face escalation (ADR 0019, REPLENISHMENT_ESCALATION=on)
+  - id: apply-bin-level-publish-replenishment-priority-raised
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised }
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCase: ApplyBinLevel
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.inventory-storage.stock.BinStockLevelChanged, actor: system }
+      purpose: Raise an open NORMAL request to URGENT when its pick face has emptied.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: evaluate-site-publish-replenishment-priority-raised
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised }
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCase: EvaluateSite
+      triggers:
+        - { kind: api, via: rest, ref: evaluateSite, actor: human:replenishment-operator }
+      purpose: Raise an open NORMAL request to URGENT when the sweep finds its pick face empty.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-demand-publish-replenishment-priority-raised
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised }
+    business:
+      capability: replenishment.detection
+      process: pick-face-detection
+      useCase: ApplyDemand
+      triggers:
+        - { kind: event, ref: com.warehouse.wes.order-management.siteskudemand.SiteSkuDemandChanged, actor: system }
+      purpose: Raise an open NORMAL request to URGENT when demand arrives for its empty DEMAND_COVER face.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-forward-assignment-map-publish-replenishment-priority-raised
+    technology: event.publish
+    operation:
+      asset: pick-face-replenishment/asyncapi
+      id: receiveReplenishmentEvents
+      effect: write
+      event: { channel: warehouse.pick-face-replenishment.events, type: com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised }
+    business:
+      capability: replenishment.detection
+      process: forward-assignment-sync
+      useCase: ApplyForwardAssignmentMap
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.slotting-optimization.slotplan.SlotPlanApproved, actor: system }
+      purpose: Raise an open NORMAL request to URGENT when a slot plan re-evaluates its empty pick face.
+      criticality: best-effort
+      onFailure: outbox-retry
+
   # --- ApplyForwardAssignmentMap
   - id: apply-forward-assignment-map-publish-replenishment-requested
     technology: event.publish

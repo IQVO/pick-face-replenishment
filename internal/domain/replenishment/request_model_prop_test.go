@@ -248,6 +248,38 @@ func (h *requestHarness) complete(t *rapid.T) {
 	})
 }
 
+func (h *requestHarness) raisePriority(t *rapid.T) {
+	r, m := h.pick(t)
+	at := h.now(t)
+	if rapid.IntRange(0, 7).Draw(t, "zeroRaiseAt") == 0 {
+		at = time.Time{}
+	}
+	var want error
+	label := ""
+	switch {
+	case m.state != replenishment.StateRequested:
+		want, label = replenishment.ErrNotOpen, "err:raise:notOpen"
+	case m.in.Priority == replenishment.PriorityUrgent:
+		want, label = replenishment.ErrAlreadyUrgent, "err:raise:urgent"
+	case at.IsZero():
+		want, label = replenishment.ErrNoTimestamp, "err:raise:noTime"
+	}
+	err := r.RaisePriority(at)
+	if want != nil {
+		h.refused(t, "RaisePriority", err, want, label)
+		return
+	}
+	if err != nil {
+		t.Fatalf("RaisePriority: %v", err)
+	}
+	h.cov.ran("ok:raise")
+	m.in.Priority, m.version = replenishment.PriorityUrgent, m.version+1
+	m.events = append(m.events, replenishment.ReplenishmentPriorityRaised{
+		Header: replenishment.Header{Request: m.in.RequestID, Site: m.in.SiteID, Version: m.version, At: at.UTC()},
+		SKU:    m.in.SKU, Priority: replenishment.PriorityUrgent,
+	})
+}
+
 func (h *requestHarness) cancel(t *rapid.T) {
 	r, m := h.pick(t)
 	reason := rapid.SampledFrom([]replenishment.CancelReason{
@@ -345,7 +377,7 @@ func runRequestModel(t *testing.T, cov *modelCoverage) {
 			h.plan(t)
 		}
 		t.Repeat(cov.wrap(map[string]func(*rapid.T){
-			"plan": h.plan, "complete": h.complete, "cancel": h.cancel, "": h.check,
+			"plan": h.plan, "complete": h.complete, "cancel": h.cancel, "raisePriority": h.raisePriority, "": h.check,
 		}))
 	})
 }
@@ -364,7 +396,8 @@ func TestRequestModelPropCoverage(t *testing.T) {
 	cov := newModelCoverage()
 	runRequestModel(t, cov)
 	also := []string{"ok:plan", "ok:complete", "ok:cancel", "err:complete:notOpen", "err:complete:noTime",
-		"err:cancel:notOpen", "err:cancel:reason", "err:cancel:noTime"}
+		"err:cancel:notOpen", "err:cancel:reason", "err:cancel:noTime",
+		"ok:raise", "err:raise:notOpen", "err:raise:urgent", "err:raise:noTime"}
 	for _, f := range planFaults {
 		also = append(also, "err:plan:"+f.name)
 	}

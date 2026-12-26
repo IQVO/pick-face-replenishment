@@ -59,6 +59,13 @@ type requestedData struct {
 	RequestedAt string `json:"requested_at"`
 }
 
+type priorityRaisedData struct {
+	RequestID string `json:"request_id"`
+	SiteID    string `json:"site_id"`
+	SKU       string `json:"sku"`
+	Priority  string `json:"priority"`
+}
+
 type completedData struct {
 	RequestID   string `json:"request_id"`
 	SiteID      string `json:"site_id"`
@@ -108,6 +115,8 @@ type fact struct {
 	data    any
 	// analyticsOnly facts are written to the analytics topic only.
 	analyticsOnly bool
+	// eventsOnly facts are written to the integration topic only.
+	eventsOnly bool
 }
 
 // requestFact maps a request event to its fact. An event type the service does
@@ -116,6 +125,11 @@ func requestFact(ev replenishment.Event) (fact, error) {
 	f := fact{entity: EntityReplenishment, name: ev.EventName(), subject: ev.RequestID(), at: ev.OccurredAt()}
 	if e, ok := ev.(replenishment.ReplenishmentRequested); ok {
 		f.data = requestedPayload(e)
+		return f, nil
+	}
+	if e, ok := ev.(replenishment.ReplenishmentPriorityRaised); ok {
+		// No analytics twin: the funnel does not count priority (ADR 0019).
+		f.data, f.eventsOnly = priorityRaisedData{RequestID: e.Request, SiteID: e.Site, SKU: e.SKU, Priority: string(e.Priority)}, true
 		return f, nil
 	}
 	if e, ok := ev.(replenishment.ReplenishmentCompleted); ok {
@@ -184,6 +198,9 @@ func (s *Sink) build(f fact, id string) ([]outbox.Message, error) {
 	streams := []stream{{cloudevents.StreamEvents, s.eventsTopic()}, {cloudevents.StreamAnalytics, s.analyticsTopic()}}
 	if f.analyticsOnly {
 		streams = streams[1:]
+	}
+	if f.eventsOnly {
+		streams = streams[:1]
 	}
 	out := make([]outbox.Message, 0, len(streams))
 	for _, st := range streams {

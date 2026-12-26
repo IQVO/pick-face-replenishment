@@ -25,6 +25,8 @@ type PickFace struct {
 // inbound stock that has not arrived yet.
 type OpenRequest struct {
 	Quantity int64
+	// Priority is read only when Input.Escalate is on.
+	Priority replenishment.Priority
 }
 
 // ReserveBin is a candidate source: a reserve-zone bin of the pick face's site
@@ -53,12 +55,15 @@ type Input struct {
 	// evaluation instant (its rolling demand rate times the window). Only a
 	// DEMAND_COVER policy reads it; 0 means no demand (ADR 0015).
 	DemandUnits int64
+	// Escalate allows the verdict Escalate (ADR 0019). Off, an open request
+	// is always AlreadyOpen.
+	Escalate bool
 }
 
 // Kind is the verdict of a detection.
 type Kind string
 
-// The five verdicts.
+// The six verdicts.
 const (
 	// KindRaise: raise a request with Outcome.Params.
 	KindRaise Kind = "Raise"
@@ -66,6 +71,9 @@ const (
 	KindHealthy Kind = "Healthy"
 	// KindAlreadyOpen: a request is already open for the face.
 	KindAlreadyOpen Kind = "AlreadyOpen"
+	// KindEscalate: the open request is NORMAL and the face has emptied:
+	// raise its priority.
+	KindEscalate Kind = "Escalate"
 	// KindNoPolicy: no usable policy is declared for the face.
 	KindNoPolicy Kind = "NoPolicy"
 	// KindNoSource: the face is low but nothing can be moved: no candidate
@@ -99,7 +107,9 @@ type Outcome struct {
 //
 // Rules (final): Available = OnHand - Reserved; Projected = Available + the
 // open request quantity (else 0). Without a usable policy the verdict is
-// NoPolicy; with an open request, AlreadyOpen. A MIN_MAX policy raises a
+// NoPolicy; with an open request, AlreadyOpen, or Escalate when Input.Escalate
+// is on, the request is NORMAL and Available <= 0 (a DEMAND_COVER face with no
+// demand stays AlreadyOpen: nothing is waiting). A MIN_MAX policy raises a
 // request only when Projected <= MinQty: need = MaxQty - Projected, rounded
 // down to a multiple; the source is chosen by src and the quantity capped at
 // its usable stock and rounded down again; a quantity below 1 or no source is
@@ -116,7 +126,7 @@ func Detect(in Input, src SourceBinPolicy) Outcome {
 		return out
 	}
 	if in.Open != nil {
-		out.Kind = KindAlreadyOpen
+		out.Kind = openKind(in, out.Available)
 		return out
 	}
 	if in.Policy.Kind == policy.KindDemandCover {
@@ -127,6 +137,20 @@ func Detect(in Input, src SourceBinPolicy) Outcome {
 		return out
 	}
 	return raise(in, src, out)
+}
+
+// openKind is the verdict for a face that already has an open request.
+func openKind(in Input, available int64) Kind {
+	if !in.Escalate || available > 0 {
+		return KindAlreadyOpen
+	}
+	if in.Open.Priority != replenishment.PriorityNormal {
+		return KindAlreadyOpen
+	}
+	if in.Policy.Kind == policy.KindDemandCover && in.DemandUnits <= 0 {
+		return KindAlreadyOpen
+	}
+	return KindEscalate
 }
 
 // cover is the DEMAND_COVER rule (ADR 0015), all integer arithmetic: the

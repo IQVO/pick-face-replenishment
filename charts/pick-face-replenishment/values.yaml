@@ -131,6 +131,10 @@ config:
   # the binary defaults to FWD / RSV.
   forwardZoneCodes: ""
   reserveZoneCodes: ""
+  # REPLENISHMENT_ESCALATION: "on" raises an open NORMAL request to URGENT when
+  # its pick face empties (ADR 0019). Quote it (bare on is a YAML boolean).
+  # Empty = not rendered; the binary defaults to off.
+  replenishmentEscalation: ""
   # SHUTDOWN_DRAIN_DELAY: wait after /readyz flips before closing the
   # listener. Empty = not rendered; the binary defaults to 5s.
   shutdownDrainDelay: ""

@@ -24,6 +24,7 @@ occurrence and shared by both copies.
 | Type | Raised by | Topics | `data` |
 | --- | --- | --- | --- |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentRequested` | detection (sweep, consumers) or `POST /replenishments` | events + analytics | `request_id`, `site_id`, `sku`, `forward_bin`, `source_bin`, `quantity`, `priority`, `policy_min`, `policy_max`, `requested_at` |
+| `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentPriorityRaised` | the pick face of an open `NORMAL` request empties (`REPLENISHMENT_ESCALATION=on`, ADR 0019) | events only | `request_id`, `site_id`, `sku`, `priority` |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCompleted` | a matching `StockRelocated` | events + analytics | `request_id`, `site_id`, `sku`, `forward_bin`, `source_bin`, `quantity`, `completed_at` |
 | `com.warehouse.wms.pick-face-replenishment.replenishment.ReplenishmentCancelled` | cancel (operator, slot plan, policy removal) | events + analytics | `request_id`, `site_id`, `sku`, `reason`, `cancelled_at` |
 | `com.warehouse.wms.pick-face-replenishment.policy.ReplenishmentPolicyDeclared` | `PUT /policies/{siteId}/{sku}` | analytics only | `site_id`, `sku`, `min_qty`, `max_qty`, `multiple`, `multiple_source` (optional), `version`, `declared_at` |
