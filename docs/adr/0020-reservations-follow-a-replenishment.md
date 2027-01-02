@@ -8,9 +8,9 @@ sidebar_label: "0020 Work-driven replenishment"
 
 ## Status
 
-Proposed (2027-01-02). Would extend [ADR 0002](0002-aggregates-and-detection-policy.md),
+Accepted (2027-01-02): the owner approved the eight decisions below as proposed. Extends [ADR 0002](0002-aggregates-and-detection-policy.md),
 [ADR 0003](0003-local-copies-and-consumed-contracts.md) and
-[ADR 0019](0019-escalate-an-open-request-when-its-face-empties.md), and amend invariants 2 and 3 of ADR 0002.
+[ADR 0019](0019-escalate-an-open-request-when-its-face-empties.md), and amends invariants 2 and 3 of ADR 0002.
 It is the work-driven part that ADR 0019 left open. Nothing here is built. It needs a companion ADR in
 inventory-storage before any code.
 
@@ -148,7 +148,7 @@ confirm-pick                            decrements 30 at the face
 - Rollout order is free: `movable_reserved` is optional and absent means zero. Consumers that pin the
   inventory-storage AsyncAPI need a pin refresh.
 
-## Delivery, once accepted
+## Delivery
 
 1. inventory-storage: its ADR, then the carry and `movable_reserved`, with model and concurrency tests.
 2. This context: the detector, the request fields, BDD with a flag-off "unchanged" scenario.
@@ -158,17 +158,17 @@ confirm-pick                            decrements 30 at the face
 The `blockedPicks` and `earliestCutoff` fields of the plan are dropped. Ordering by cutoff belongs to
 wes-work-planning, which already stores SKU and site on its work units; it can do that later without new input.
 
-## Open decisions
+## Decisions taken
 
-Each has the proposed answer. A "no" changes the design above.
+Each was approved as proposed on 2027-01-02.
 
-1. Do reservations move with replenished stock (inventory-storage re-points allocations)? **Proposed: yes.**
-2. Is the first version limited to split reservations (two or more allocations)? **Proposed: yes.**
+1. Do reservations move with replenished stock (inventory-storage re-points allocations)? **Yes.**
+2. Is the first version limited to split reservations (two or more allocations)? **Yes.**
 3. Is committed stock enough to trigger, without waiting for wes-work-planning to release the work?
-   **Proposed: yes.**
-4. Is a work-driven request always `URGENT`? **Proposed: yes.**
-5. May the face's on hand pass the policy maximum by the committed eaches? **Proposed: yes.**
-6. Does a face without a policy still get no request? **Proposed: yes.**
-7. May cutoff ordering and the blocked-picks count wait for a later decision? **Proposed: yes.**
+   **Yes.**
+4. Is a work-driven request always `URGENT`? **Yes.**
+5. May the face's on hand pass the policy maximum by the committed eaches? **Yes.**
+6. Does a face without a policy still get no request? **Yes.**
+7. May cutoff ordering and the blocked-picks count wait for a later decision? **Yes.**
 8. Must the reservation lifetime be decided (a separate inventory-storage ADR) before the flags go on in production?
-   **Proposed: yes.**
+   **Yes.**
